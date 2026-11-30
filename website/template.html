@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpatioTempDiff v2 — Sentinel-2 temporal reconstruction</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#15181d; --muted:#5a6270; --line:#dfe3ea; --accent:#2f5d9e; --good:#1f7a4d; --warn:#9a5b00; --bad:#a32d2d;
+  --chip:#eef1f6; --shadow:0 1px 2px rgba(20,30,50,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0f1318; --card:#171c23; --ink:#e8ecf2; --muted:#9aa5b5; --line:#2a323d; --accent:#7fa8e0; --good:#5bc08a; --warn:#e0a64a; --bad:#e07a7a; --chip:#222a35; --shadow:none}
+}
+:root[data-theme="dark"]{--bg:#0f1318; --card:#171c23; --ink:#e8ecf2; --muted:#9aa5b5; --line:#2a323d; --accent:#7fa8e0; --good:#5bc08a; --warn:#e0a64a; --bad:#e07a7a; --chip:#222a35; --shadow:none}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px 64px}
+header{padding:28px 0 8px}
+h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:19px;margin:34px 0 10px}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0 0 10px}
+.sub{color:var(--muted);max-width:820px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+.verdict{border-left:5px solid var(--warn);}
+.verdict.good{border-left-color:var(--good)} .verdict.bad{border-left-color:var(--bad)}
+.verdict b.big{font-size:17px}
+.grid{display:grid;gap:12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.tab,.tog button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tab[aria-selected="true"],.tog button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tab:focus-visible,.tog button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tog{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.tog span{color:var(--muted);font-size:13px}
+.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.panels{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.panels.four{grid-template-columns:repeat(4,1fr)}
+figure{margin:0}
+figure img{width:100%;height:auto;display:block;border-radius:6px;image-rendering:pixelated;background:#222;border:1px solid var(--line)}
+figcaption{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
+figcaption b{color:var(--ink);font-weight:600}
+.ref img{outline:2px dashed var(--muted);outline-offset:-2px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);margin-left:4px}
+.tag.model{background:var(--accent);color:#fff}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.scroll{overflow-x:auto}
+.best{font-weight:700}
+.meta{font-size:12px;color:var(--muted)}
+.dl a{display:inline-block;margin-right:12px;font-size:13px;color:var(--accent)}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+pre{background:var(--chip);padding:12px;border-radius:8px;overflow-x:auto;font-size:12px}
+img.fig{width:100%;max-width:880px;border-radius:8px;border:1px solid var(--line)}
+.warnbox{background:var(--chip);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--muted)}
+@media (max-width:820px){
+  .panels,.panels.four{grid-template-columns:repeat(2,1fr)} .strip{grid-template-columns:repeat(3,1fr)} h1{font-size:22px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>SpatioTempDiff v2</h1>
+  <p class="sub">Reconstructing a Sentinel-2 observation (4 bands, 10 m, 128×128 px) on a query date from <i>other</i> dates of the same place.
+  All images and numbers below come from the trained checkpoints and the registered held-out evaluation — nothing is mocked.</p>
+</header>
+
+<section id="verdict" class="card verdict" aria-live="polite"></section>
+
+<h2>Genuine model outputs (held-out test areas)</h2>
+<p class="sub">Five test-set examples chosen by a fixed rule written before any prediction was inspected. The reference image is the real
+observation on the query date; it is <b>never</b> given to the model. Examples are <b>not</b> filtered for success: in several of them the linear baseline is closer to the reference than the model.</p>
+<p class="meta" id="selrule"></p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="card" id="example"></div>
+
+<h2>Held-out test results</h2>
+<div class="card scroll" id="results"></div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:12px">
+  <div class="card scroll" id="strata"></div>
+  <div class="card scroll" id="calib"></div>
+</div>
+<div class="card" style="margin-top:12px"><img class="fig" src="assets/test_mae_by_area.png" alt="Test MAE by study area and method"></div>
+
+<h2>Training</h2>
+<div class="card"><img class="fig" src="assets/training_curves.png" alt="Training loss and validation MAE curves"><p class="meta" id="trainmeta"></p></div>
+
+<h2>What was adapted from DiffusionSat — and what was not</h2>
+<div class="card" id="methods"></div>
+
+<h2>Limitations</h2>
+<div class="card" id="limits"></div>
+
+<h2>Reproduce</h2>
+<div class="card"><pre id="cmds"></pre></div>
+</div>
+
+<script>
+/*__DATA__*/
+const D = window.DATA, S = D.summary, X = D.examples, L = D.labels;
+const $ = (id) => document.getElementById(id);
+const f = (v, n = 4) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(n);
+const pct = (v) => (v * 100).toFixed(1) + "%";
+let state = {ex: 0, color: "rgb", view: "img"};
+try { const s = JSON.parse(localStorage.getItem("stdiff_state") || "{}"); state = Object.assign(state, s, {ex: 0}); } catch (e) {}
+
+/* ---------- verdict ---------- */
+(function () {
+  const v = D.verdict, el = $("verdict");
+  const lin = S.methods.linear.mae;
+  let cls = "", head = "", body = "";
+  const dm = S.paired_vs_linear.diffusion_mean, rg = S.paired_vs_linear.regression;
+  const line = (name, p) => `${name}: MAE ${f(S.methods[name === "Diffusion ensemble mean" ? "diffusion_mean" : "regression"].mae, 5)} vs linear ${f(lin, 5)} — reduction ${f(p.mae_reduction, 5)} (${pct(p.relative_reduction)}), 95% CI [${f(p.ci95[0], 5)}, ${f(p.ci95[1], 5)}], better on ${pct(p.win_rate)} of samples`;
+  if (v.any_improved) { cls = "good"; head = "The new model beats linear temporal interpolation on the held-out test areas."; }
+  else { cls = "bad"; head = "The new model does NOT beat linear temporal interpolation under the registered decision rule."; }
+  body = "<ul style='margin:6px 0 0 18px;padding:0'>" + (dm ? `<li>${line("Diffusion ensemble mean", dm)}</li>` : "") + (rg ? `<li>${line("Regression base", rg)}</li>` : "") + "</ul>";
+  el.classList.add(cls);
+  el.innerHTML = `<b class="big">${head}</b><p class="meta" style="margin-top:6px">MAE in surface reflectance units; ${S.n_samples.toLocaleString()} test samples in ${S.n_clusters} (area, date) clusters; CI by cluster bootstrap. The diffusion model's <i>single</i> samples are noisier than the linear baseline by design (they draw from a distribution); see the table.</p>` + body +
+    `<p class="meta" style="margin-top:8px">Evaluation protocol registered before test inference — sha256 <code>${(D.protocol_sha256 || "").slice(0, 16)}…</code></p>`;
+})();
+
+/* ---------- examples ---------- */
+const ex = X.examples;
+function renderTabs() {
+  $("tabs").innerHTML = ex.map((e, i) => `<button class="tab" role="tab" aria-selected="${i === state.ex}" data-i="${i}">Example ${i + 1}${e.why_selected.startsWith("challenging") ? " · challenging" : ""}</button>`).join("");
+  $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.ex = +b.dataset.i; renderTabs(); renderEx(); });
+}
+function metricLine(m) { return `MAE ${f(m.mae, 4)} · PSNR ${f(m.psnr, 1)} dB · SSIM ${f(m.ssim, 3)}`; }
+function renderEx() {
+  const e = ex[state.ex], sfx = state.color === "rgb" ? "rgb" : "fcc", base = "data/img/" + e.id;
+  const mt = e.metrics, T = e.timing_seconds;
+  const ctx = e.context.map((c, i) => `<figure><img loading="lazy" src="${base}_ctx${i}_${sfx}.png" alt="Context observation ${c.date}"><figcaption><b>${c.date}</b><br>${c.days_from_target > 0 ? "+" : ""}${c.days_from_target} d · ${pct(c.clear_fraction)} clear</figcaption></figure>`).join("");
+  let panels;
+  if (state.view === "img") {
+    panels = `<div class="panels">
+      <figure class="ref"><img src="${base}_reference_${sfx}.png" alt="Reference observation"><figcaption><b>Reference</b> ${e.target_date}<span class="tag">held out · not a model input</span></figcaption></figure>
+      <figure><img src="${base}_diffusion_mean_${sfx}.png" alt="Diffusion ensemble mean"><figcaption><b>Diffusion, ensemble mean</b><span class="tag model">model</span><br>${metricLine(mt.diffusion_mean)}</figcaption></figure>
+      <figure><img src="${base}_diffusion_sample_${sfx}.png" alt="One diffusion sample"><figcaption><b>Diffusion, one sample</b><span class="tag model">model</span><br>${metricLine(mt.diffusion_sample)}</figcaption></figure>
+      <figure><img src="${base}_regression_${sfx}.png" alt="Regression base prediction"><figcaption><b>Regression base</b><span class="tag model">model</span><br>${metricLine(mt.regression)}</figcaption></figure>
+      <figure><img src="${base}_linear_${sfx}.png" alt="Linear interpolation"><figcaption><b>Linear interpolation</b><span class="tag">baseline</span><br>${metricLine(mt.linear)}</figcaption></figure></div>`;
+  } else {
+    panels = `<div class="panels four">
+      <figure><img src="${base}_linear_err.png" alt="Linear interpolation error map"><figcaption><b>Linear interpolation error</b><br>MAE ${f(mt.linear.mae, 4)}</figcaption></figure>
+      <figure><img src="${base}_regression_err.png" alt="Regression error map"><figcaption><b>Regression base error</b><br>MAE ${f(mt.regression.mae, 4)}</figcaption></figure>
+      <figure><img src="${base}_diffusion_mean_err.png" alt="Diffusion ensemble mean error map"><figcaption><b>Diffusion mean error</b><br>MAE ${f(mt.diffusion_mean.mae, 4)}</figcaption></figure>
+      <figure><img src="${base}_uncertainty.png" alt="Ensemble spread map"><figcaption><b>Ensemble spread</b> (std, ${X.members} members)<br>mean ${f(e.ensemble_spread_mean, 4)}</figcaption></figure></div>
+      <p class="meta">Error maps: mean absolute error over the 4 bands (0–0.06 reflectance). Spread map: 0–0.03.</p>`;
+  }
+  $("example").innerHTML = `
+    <h3>${e.area_name.replace(/_/g, " ")} <span class="tag">${e.landscape}</span></h3>
+    <p class="meta">Query date <b>${e.target_date}</b> · patch row ${e.patch.row / 128}, col ${e.patch.col / 128} (128×128 px, 10 m) · <b>why shown:</b> ${e.why_selected} · sample <code>${e.sample_id}</code></p>
+    <div class="tog" role="group" aria-label="Display options">
+      <span>Bands:</span><button data-k="color" data-v="rgb" aria-pressed="${state.color === "rgb"}">True colour (B04·B03·B02)</button><button data-k="color" data-v="fcc" aria-pressed="${state.color === "fcc"}">False colour (B08·B04·B03)</button>
+      <span style="margin-left:10px">View:</span><button data-k="view" data-v="img" aria-pressed="${state.view === "img"}">Predictions</button><button data-k="view" data-v="err" aria-pressed="${state.view === "err"}">Errors &amp; uncertainty</button>
+    </div>
+    <h3 style="margin-top:10px">Inputs: observations from other dates <span class="tag">${e.context.length} nearest of ${e.n_context_total} usable dates</span></h3>
+    <div class="strip">${ctx}</div>
+    <h3 style="margin-top:14px">Result</h3>${panels}
+    <p class="meta" style="margin-top:10px">Metrics use the reference's valid pixels (${pct(e.valid_fraction)} of the patch), identical for every method. Checkpoint <code>${X.checkpoint.path.split("/").slice(-2).join("/")}</code> (step ${X.checkpoint.step}, sha256 <code>${X.checkpoint_sha256.slice(0, 12)}</code>)${X.base_checkpoint ? ` on regression base step ${X.base_checkpoint.step}` : ""} ·
+      measured inference on ${T.device}: ${f(T.diffusion_ensemble, 2)} s for ${T.ensemble_members} members × ${T.ddim_steps} DDIM steps, ${f(T.diffusion_single_sample, 2)} s for one sample${T.regression_only !== null ? `, ${f(T.regression_only, 3)} s regression only` : ""}.</p>
+    <p class="dl"><a href="data/dl/${e.id}.npz" download>Download arrays (.npz: context, reference, predictions, samples)</a>
+      <a href="${base}_diffusion_mean_${sfx}.png" download>Prediction PNG</a><a href="${base}_reference_${sfx}.png" download>Reference PNG</a></p>`;
+  $("example").querySelectorAll(".tog button").forEach(b => b.onclick = () => { state[b.dataset.k] = b.dataset.v; try { localStorage.setItem("stdiff_state", JSON.stringify(state)); } catch (e) {} renderEx(); });
+}
+
+/* ---------- results tables ---------- */
+(function () {
+  const order = ["linear", "persistence", "regression", "diffusion_single", "diffusion_mean"].filter(m => S.methods[m]);
+  const minMae = Math.min(...order.map(m => S.methods[m].mae));
+  const rows = order.map(m => {
+    const e = S.methods[m], p = S.paired_vs_linear[m];
+    return `<tr><td>${L[m]}</td><td class="${e.mae === minMae ? "best" : ""}">${f(e.mae, 5)}</td><td>${f(e.rmse, 5)}</td><td>${f(e.psnr, 2)}</td><td>${f(e.ssim, 4)}</td>` +
+      ["B02", "B03", "B04", "B08"].map(b => `<td>${f(e.mae_by_band[b], 4)}</td>`).join("") +
+      `<td>${p ? `${p.mae_reduction >= 0 ? "+" : "−"}${f(Math.abs(p.mae_reduction), 5)} [${f(p.ci95[0], 5)}, ${f(p.ci95[1], 5)}]` : "—"}</td><td>${p ? pct(p.win_rate) : "—"}</td></tr>`;
+  }).join("");
+  $("results").innerHTML = `<table><thead><tr><th>Method (identical samples &amp; valid pixels)</th><th>MAE</th><th>RMSE</th><th>PSNR dB</th><th>SSIM</th><th>MAE B02</th><th>B03</th><th>B04</th><th>B08</th><th>Linear MAE − method MAE [95% CI] (negative = worse than linear)</th><th>Better than linear</th></tr></thead><tbody>${rows}</tbody></table>
+  <p class="meta">Reflectance units; PSNR peak 0.4. ${S.n_samples.toLocaleString()} samples, ${S.n_clusters} (area, date) clusters. Positive difference ⇒ better than linear interpolation; negative ⇒ worse.</p>`;
+  const st = S.strata, bl = [];
+  for (const g of ["area", "gap_days", "season"]) {
+    for (const k of Object.keys(st[g])) {
+      const r = st[g][k]; const dm = r["diffusion_mean_reduction_ci95"] || r["regression_reduction_ci95"];
+      bl.push(`<tr><td>${g === "gap_days" ? "gap " + k + " d" : g === "season" ? k : k}</td><td>${r.n}</td><td>${f(r.linear, 4)}</td><td>${S.methods.regression ? f(r.regression, 4) : "—"}</td><td>${S.methods.diffusion_mean ? f(r.diffusion_mean, 4) : "—"}</td><td>${dm ? `${f(dm[0], 4)} [${f(dm[1], 4)}, ${f(dm[2], 4)}]` : "—"}</td></tr>`);
+    }
+  }
+  $("strata").innerHTML = `<h3>Results by study area, gap to nearest context, season</h3><p class="meta">Descriptive only. The registered decision uses the overall comparison; these strata were examined after the test results and must not be read as confirmed effects.</p><table><thead><tr><th>Stratum</th><th>n</th><th>Linear MAE</th><th>Regression</th><th>Diff. mean</th><th>Linear − model MAE [95% CI]</th></tr></thead><tbody>${bl.join("")}</tbody></table>`;
+  const c = S.calibration;
+  $("calib").innerHTML = `<h3>Probabilistic quality (diffusion ensemble, ${X.members} members)</h3>` + (c ? `<table><tbody>
+    <tr><td>CRPS (reflectance)</td><td>${f(c.crps_mean, 5)}</td></tr>
+    <tr><td>Nominal 90% Gaussian interval coverage</td><td>${pct(c.coverage_90_gaussian)}</td></tr>
+    <tr><td>Mean ensemble spread</td><td>${f(c.mean_spread, 5)}</td></tr>
+    <tr><td>MAE of ensemble mean</td><td>${f(c.mean_abs_error_ensemble_mean, 5)}</td></tr>
+    <tr><td>Spread / error</td><td>${f(c.spread_over_error, 2)}</td></tr></tbody></table>
+    <p class="meta">Coverage uses mean ± 1.645·std of only ${X.members} samples, so it is approximate. Ideal coverage ≈ 90%; a spread/error ratio near 1 indicates matched uncertainty (the ratio of a spread to an absolute error is only a rough guide).</p>` : "<p>No ensemble statistics.</p>");
+  $("trainmeta").textContent = "Validation curves use fixed validation samples from area 05 (192 for stage 1, 96 for stage 2; each run's own linear baseline is drawn dashed) and are used only for checkpoint selection; the test split was never read during training.";
+})();
+
+/* ---------- static text ---------- */
+$("methods").innerHTML = `<ul style="margin:0 0 0 18px;padding:0">
+<li><b>Adopted from DiffusionSat:</b> numeric metadata (dates, gaps) embedded per scalar and summed into the time embedding, with per-frame context metadata; a sequence-aware context encoder with zero-initialised injection (in the spirit of the 3D ControlNet); v-prediction, min-SNR weighting and DDIM sampling.</li>
+<li><b>Not adopted:</b> Stable-Diffusion initialisation, the VAE and text encoder, and the ControlNet itself. The public DiffusionSat checkpoints (30 GB single-image, 7 GB ControlNets) are RGB, sub-metre, 256 px latent models and none for the temporal task is listed; they cannot represent 4-band 10 m Sentinel-2 without an adaptation that would need far more than one 16 GB laptop. This is a small model trained from scratch (11.5 M parameters), <b>not a reproduction of DiffusionSat</b>.</li>
+<li><b>Added by us (hypotheses, evaluated above):</b> predicting a residual to the linear-interpolation baseline; a deterministic regression base whose residual is modelled by diffusion (the CorrDiff pattern); no raw longitude/latitude (only 5 training sites); hemisphere-shifted periodic season phase.</li></ul>`;
+$("limits").innerHTML = `<ul style="margin:0 0 0 18px;padding:0">
+<li>Test areas: two sites (Punjab, Flevoland) × 25 patches; patches within an area are correlated, so confidence intervals are over (area, date) clusters and still reflect only two geographic regions. Training uses five other regions; validation is one desert/urban site.</li>
+<li>Targets are SCL-screened (≥95% clean pixels after a cloud-edge buffer plus a blue-band haze screen). Residual cloud, haze or shadow in a “clean” reference counts as model error. The SCL mask is not ground truth.</li>
+<li>Most targets have a usable context date within 5 days, so linear interpolation is already a strong baseline; remaining error is partly irreducible (view-angle, atmosphere, sensor noise).</li>
+<li>A single diffusion sample is a draw from a distribution and is not expected to match the reference pixel-wise; the ensemble mean is the comparable point estimate. Sampled textures are not validated reconstructions.</li>
+<li>The haze threshold (0.03) was chosen during dataset extraction using a pilot of one test area (Punjab); disclosed in the registered protocol.</li>
+<li>Only 4 optical bands; no radar, no weather covariates.</li></ul>`;
+$("cmds").textContent = `# environment (model venv) and tests
+python3 -m venv .venv-model && .venv-model/bin/pip install torch numpy scipy matplotlib pyyaml pillow scikit-image pandas pytest
+.venv-model/bin/python -m pytest -q tests
+# data caches (read-only on the dataset)
+.venv-model/bin/python -m stdiff.precompute_baseline && .venv-model/bin/python -m stdiff.patch_cache
+# train: stage 1 regression, then stage 2 residual diffusion
+.venv-model/bin/python -m stdiff.train --name reg_v2_s1b --mode regression --steps 5000 --lr 3e-4 --workers 2
+.venv-model/bin/python -m stdiff.train --name <stage2-run> --mode diffusion --base-ckpt runs/reg_v2_s1b/best.pt ...
+# evaluate (registered protocol) and build this site
+.venv-model/bin/python -m stdiff.evaluate --split test --diffusion <best.pt> --members 6 --steps 25 --out runs/eval/test_final
+.venv-model/bin/python -m stdiff.analyze --eval-dir runs/eval/test_final
+.venv-model/bin/python -m stdiff.make_examples --diffusion <best.pt> --out website/data
+.venv-model/bin/python website/build_site.py --eval-dir runs/eval/test_final
+python3 -m http.server -d website 8000   # then open http://localhost:8000`;
+$('selrule').innerHTML = '<b>Selection rule:</b> ' + X.selection_rule.replace(/\s+/g, ' ');
+renderTabs(); renderEx();
+</script>
+</body>
+</html>

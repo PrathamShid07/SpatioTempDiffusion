@@ -1,0 +1,399 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx,booktabs,array,adjustbox,xcolor,url,textcomp}
+\usepackage{tikz}\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}\captionsetup{font=small,labelfont=bf}
+\usepackage{enumitem}\setlist{itemsep=2pt,topsep=3pt}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\tabinput}[1]{\adjustbox{max width=\textwidth}{\input{#1}}}
+\newcommand{\PT}{../research_paper}
+\sloppy\emergencystretch=3em
+\setlength{\parskip}{4pt}\setlength{\parindent}{0pt}
+
+\begin{document}
+
+\begin{titlepage}
+\centering
+\vspace*{2.2cm}
+{\Large Generative AI --- Project Report\par}
+\vspace{1.2cm}
+{\LARGE\bfseries SpatioTempDiff:\\[4pt] Diffusion-Based Spatiotemporal Prediction\\ of Sentinel-2 Satellite Imagery\par}
+\vspace{1.4cm}
+{\large Pratham Shid \qquad Raj Sonawane \qquad Darshan Yadav\par}
+\vspace{0.6cm}
+Department of CSE\\ S.P.I.T., Mumbai, India\\[4pt]
+{\small pratham.shid23@spit.ac.in \quad raj.sonawane23@spit.ac.in \quad darshan.yadav23@spit.ac.in}
+\vfill
+\begin{minipage}{0.85\textwidth}\small
+\textbf{Reading guide.} This report documents the whole project (generative-AI background, data, implementation, training, evaluation, the demonstration website and honest limitations). A condensed, IEEE-format research article is in \texttt{research\_paper/main.pdf}; all numbers in both documents come from the same repository artifacts and are checked by \texttt{research\_paper/verify\_numbers.py}.
+\end{minipage}
+\vspace{1.5cm}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+%--------------------------------------------------------------------------------------------------
+\section*{Executive summary}
+\addcontentsline{toc}{section}{Executive summary}
+\textbf{Problem.} Satellites observe a place only on some dates, and clouds remove many of those. Given the observations that \emph{do} exist for other dates, can a generative model reconstruct what a Sentinel-2 image (four bands, 10~m resolution) looked like on a missing date?
+
+\textbf{What we built.} A complete pipeline: Sentinel-2 L2A extraction and quality masking for eight study areas (15,922 samples, geographic train/validation/test split); a linear temporal-interpolation baseline; an 11.45\,M-parameter network trained from scratch in two stages (a deterministic regression stage, then a conditional residual \emph{diffusion} stage with $v$-prediction and DDIM sampling) using selected DiffusionSat-inspired conditioning ideas; an evaluation protocol registered before the test run; an uncertainty analysis; and a demonstration website generated from real model outputs.
+
+\textbf{What we found (honestly).}
+\begin{itemize}
+\item On the registered two-site test set, \textbf{linear interpolation has the lowest MAE} (0.01559). The diffusion ensemble mean has the lowest RMSE (0.02462) but a 13\% higher MAE (0.01762); the registered ``improvement'' rule is not met.
+\item A single diffusion sample is worse than the ensemble mean, the diffusion stage adds no point accuracy over its regression stage, and its 90\% intervals cover only 53.6\% of pixels.
+\item A follow-up on eight \emph{new} areas shows the same networks \emph{do} beat linear interpolation there (about $-$11\% MAE for regression), so the test-set failure is specific to those two areas; a training-free leave-one-frame-out estimator (``LOO-gate'') did better still ($-$20\% MAE, 90.9\% interval coverage).
+\end{itemize}
+The project is therefore best read as a careful evaluation of when and why a generative model does \emph{not} help, not as a ``diffusion wins'' result. It is not a reproduction of DiffusionSat and uses no pretrained weights.
+
+%--------------------------------------------------------------------------------------------------
+\section{Introduction}
+\subsection{Motivation}
+Optical satellite imagery supports agriculture, land-cover mapping and environmental monitoring. Sentinel-2 revisits many places every $\sim$5 days, but clouds, shadows, haze and sensor nodata make the usable observations irregular in time. Many downstream methods need a consistent image at a chosen date, which creates a \emph{temporal prediction} problem: estimate the surface at date $t^\ast$ from observations at other dates.
+
+The classical answer is interpolation. It is simple, but it inherits the radiometric noise of the two bracketing acquisitions and provides no uncertainty. Generative models are attractive because they can use more context, condition on metadata (dates, season), and, in the case of diffusion models, produce \emph{samples} that express uncertainty.
+
+\subsection{Objectives}
+\begin{enumerate}
+\item Build a verified Sentinel-2 dataset of (context frames, target date) samples with a leakage-free geographic split.
+\item Implement and train a conditional diffusion model for target prediction, transferring selected ideas from DiffusionSat while training from scratch for four-band, 10~m data.
+\item Compare it fairly against linear interpolation and its own deterministic stage under a protocol fixed in advance.
+\item Quantify prediction uncertainty and report negative results transparently.
+\item Provide a website that shows real outputs for inspection.
+\end{enumerate}
+
+\subsection{Research questions}
+\textbf{RQ1} Does a learned regression model beat linear interpolation on held-out geography? \textbf{RQ2} Does conditional diffusion improve reconstruction error or uncertainty estimation? \textbf{RQ3} How does performance vary with temporal gap, season and geography? \textbf{RQ4} What difficulties arise when diffusion ideas are adapted to four-band 10~m imagery? (RQ4 is answered qualitatively; no component ablations were run.)
+
+%--------------------------------------------------------------------------------------------------
+\section{Generative-AI Background Used in the Project}
+This section explains the techniques the implementation relies on; equations match \texttt{stdiff/diffusion.py}.
+
+\textbf{Denoising diffusion.} A diffusion model learns to reverse a gradual noising process \cite{ho2020ddpm}. For a clean variable $r_0$ and a noise schedule $\bar\alpha_\tau$ ($\tau=0\ldots999$ is the \emph{diffusion step}, unrelated to physical time),
+\begin{equation}
+x_\tau=\sqrt{\bar\alpha_\tau}\,r_0+\sqrt{1-\bar\alpha_\tau}\,\epsilon,\qquad\epsilon\sim\mathcal N(0,I).
+\end{equation}
+We use the cosine schedule \cite{nichol2021improved}.
+
+\textbf{$v$-prediction and min-SNR weighting.} Instead of predicting the noise $\epsilon$, the network predicts the velocity $v_\tau=\sqrt{\bar\alpha_\tau}\,\epsilon-\sqrt{1-\bar\alpha_\tau}\,r_0$ \cite{salimans2022progressive}, which is better conditioned at low noise. The loss is weighted by $w_\tau=\min(\mathrm{SNR}_\tau,5)/(\mathrm{SNR}_\tau+1)$ (min-SNR, $\gamma=5$ \cite{hang2023minsnr}), so that very easy low-noise steps do not dominate.
+
+\textbf{DDIM sampling.} Deterministic DDIM \cite{song2021ddim} uses few steps (25 here). At each step the clean estimate and noise estimate are recovered from $\hat v$,
+\begin{equation}
+\hat r_0=\sqrt{\bar\alpha_\tau}\,x_\tau-\sqrt{1-\bar\alpha_\tau}\,\hat v,\qquad
+\hat\epsilon=\sqrt{1-\bar\alpha_\tau}\,x_\tau+\sqrt{\bar\alpha_\tau}\,\hat v,
+\end{equation}
+and the next state is $x_{\tau'}=\sqrt{\bar\alpha_{\tau'}}\hat r_0+\sqrt{1-\bar\alpha_{\tau'}}\hat\epsilon$. Different random starting noise gives different samples (\emph{ensemble members}).
+
+\textbf{Conditioning.} The model must depend on the context images and on metadata. DiffusionSat embeds each numeric metadata value with a sinusoidal projection and its own MLP and adds them to the timestep embedding, and injects conditioning images through zero-initialised convolutions (ControlNet idea \cite{zhang2023controlnet,khanna2024diffusionsat}). Zero initialisation means the conditioning branch starts as ``no effect'' and is learned gradually. We adopt these two ideas in simplified form.
+
+\textbf{Residual diffusion.} Instead of generating the image from scratch, a regression network first gives an estimate and the diffusion model learns the \emph{residual} around it (the pattern of CorrDiff \cite{mardani2023corrdiff}). In our case the reference is the linear baseline (stage 1) and then the frozen stage-1 prediction (stage 2).
+
+\textbf{Ensembles and uncertainty.} Several samples give a mean (usually more accurate than any single sample) and a spread. A well-calibrated 90\% interval should contain the truth about 90\% of the time; we measure this \emph{coverage} instead of assuming it \cite{gneiting2007scoring,lakshminarayanan2017ensembles}.
+
+\textbf{Plausible is not accurate.} A diffusion sample can look realistic while being a different draw from the true image. Accuracy metrics (MAE, RMSE) therefore must be reported for the ensemble mean \emph{and} the single sample.
+
+%--------------------------------------------------------------------------------------------------
+\section{Literature Review in Brief}
+Earth-observation gap filling began with temporal smoothing \cite{chen2004sg} and spatiotemporal fusion \cite{gao2006starfm}, and harmonised products address radiometric inconsistencies between acquisitions \cite{claverie2018hls}. Deep models include attention-based time-series encoders \cite{garnot2020pse}, Sentinel-2 forecasting and gap filling \cite{requenamesa2021earthnet,gonzalezcalabuig2025ganfilling}, and cloud-removal networks \cite{sarukkai2020stgan,meraner2020dsen2cr,ebel2022sen12mscrts}, one with predicted uncertainty \cite{ebel2023uncrtaints}. Diffusion approaches include cloud removal \cite{zou2024diffcr}, controllable generation \cite{tang2024crsdiff} and gap filling \cite{yu2025satellitemaker}. The reported comparisons are mostly against other learned models rather than simple temporal interpolation, which is the gap this project targets.
+
+\textbf{DiffusionSat \cite{khanna2024diffusionsat}.} The closest work. Table~\ref{tab:ds} contrasts it with ours, based on the paper and a reading of the official code \cite{diffusionsat_repo}.
+
+\begin{table}[h]
+\centering\footnotesize
+\caption{DiffusionSat versus SpatioTempDiff.}\label{tab:ds}
+\begin{tabular}{@{}L{1.5cm}L{6.4cm}L{6.4cm}@{}}
+\toprule
+ & DiffusionSat & SpatioTempDiff (this work) \\\midrule
+Data & RGB, mostly sub-metre (fMoW, Satlas, SpaceNet); sparse revisits & Sentinel-2 L2A, B02/B03/B04/B08, 10~m; dense (5-day) series \\
+Task & text/metadata-to-image; temporal generation, super-resolution, inpainting & predict one withheld date from other dates of the same area \\
+Space & latent (SD VAE), $\approx$865\,M UNet + ControlNet & pixel space, 11.45\,M parameters \\
+Initialisation & SD\,2.1 weights, then satellite pre-training & random; \textbf{no pretrained weights} \\
+Context & 3D ControlNet, temporal transformer, random frame order & shared frame encoder, per-pixel attention pooling over 6 nearest frames, zero-init injection \\
+Metadata & 7 scalars incl.\ lon/lat, each sinusoid + MLP, summed into timestep embedding & $\Delta t$, $|\Delta t|$, clear fraction, year; Fourier season phase; \textbf{no lon/lat} \\
+Loss, sampler & MSE on $\epsilon$/$v$, min-SNR 5; DDIM 100 steps & $v$-MSE, min-SNR 5, cosine; DDIM 25 steps, 6 members \\
+Evaluation & SSIM/PSNR/LPIPS vs.\ learned baselines & MAE/RMSE/PSNR/SSIM vs.\ linear interpolation; CRPS, coverage \\
+\bottomrule\end{tabular}
+\end{table}
+
+\textbf{What we did \emph{not} do.} We did not download or use DiffusionSat's checkpoints (RGB, sub-metre, latent models needing the Stable Diffusion VAE and text encoder), did not reproduce its training, and did not implement its VAE, text conditioning, ControlNet copy of a frozen UNet, 3D temporal transformer, or metadata dropout. Adapting an RGB latent model to four-band 10~m reflectance would require replacing the VAE and input/output layers, i.e.\ it would not be equivalent to training a four-band model.
+
+%--------------------------------------------------------------------------------------------------
+\section{Dataset}
+\subsection{Source and pipeline}
+Sentinel-2 Level-2A imagery was retrieved from the Microsoft Planetary Computer \cite{planetarycomputer}: bands B02, B03, B04, B08 (10~m) and the Scene Classification Layer (SCL), 2023--2024, processing baseline $\ge04.00$, 1,258 scenes over eight $\sim6.4\times6.4$~km areas (Figure~\ref{fig:pipeline}, Table~\ref{tab:dataset}). Reflectance is $\rho=(\mathrm{DN}-1000)/10^4$ and the model space is $x=2\,\mathrm{clip}(\rho,0,0.4)/0.4-1$.
+
+\begin{figure}[h]
+\centering\adjustbox{max width=\textwidth}{\input{\PT/figures/fig_pipeline.tex}}
+\caption{Data preparation and evaluation pipeline (\texttt{extract\_sentinel2.py}, \texttt{build\_dataset.py}, \texttt{stdiff/}).}\label{fig:pipeline}
+\end{figure}
+
+\textbf{Masks.} SCL classes give clear (4,5,6), cloud (8,9,10), shadow (3), snow/ice (11), uncertain (2,7) and invalid (0,1) pixels. The valid mask used everywhere is \emph{clear\_eroded}: clear pixels farther than 4 pixels (40~m) from cloud, shadow or invalid pixels.
+
+\textbf{Samples.} Each area is tiled into 25 non-overlapping $128\times128$ patches. A (patch, date) pair is a \emph{target} if $\ge95\%$ of its pixels are clear\_eroded, none are invalid, and a blue-band haze test passes (the patch-median B02 excess over the area's temporal median is $\le0.03$ reflectance, because SCL misses thin haze). A date is \emph{context} for a patch if $\ge20\%$ of its pixels are clear. The target date is never in its own context (0 violations in 15,922 samples).
+
+\begin{table}[h]\centering\footnotesize
+\caption{Study areas.}\label{tab:dataset}
+\tabinput{\PT/tables/tab_dataset.tex}
+\end{table}
+
+\subsection{Geographic split and leakage control}
+Whole areas are assigned to splits (5 train / 1 validation / 2 test; seeded; minimum cross-split distance 530~km), so no test pixel is seen in training (Table~\ref{tab:splits}). Because all 25 patches of an area share each date, samples are correlated; confidence intervals therefore resample (area, date) clusters. The validation area (Phoenix) has short gaps (median 2 days, 98.6\% $\le$5 days) and the test areas longer ones (median 5 days), a distribution difference that matters later.
+
+\begin{table}[h]\centering\footnotesize
+\caption{Geographic split (``gap'' = time to the nearest context acquisition).}\label{tab:splits}
+\tabinput{\PT/tables/tab_splits.tex}
+\end{table}
+
+\subsection{Known data limitations}
+\textbf{The haze threshold (0.03) was chosen using a pilot contact sheet of the Punjab area, which later became a test area.} It changes which Punjab dates qualify as targets (147 patch-dates rejected as haze-suspected) but no model parameter, checkpoint or normalisation constant was ever fitted on test data. Test-set independence is therefore not absolute. In addition, SCL is only a quality indicator; residual haze in a ``clean'' target counts as error for every method; and only two test areas, both cropland with a $\sim$5-day revisit, were used.
+
+%--------------------------------------------------------------------------------------------------
+\section{Problem Formulation}
+Let $t$ be physical acquisition time (days) and $\tau$ the diffusion step. For a patch, the context is $\mathcal C=\{(X_i,M_i,t_i)\}_{i=1}^N$ ($X_i$ four-band reflectance, $M_i$ the clear\_eroded mask), the target is $Y_{t^\ast}$ with mask $M^\ast$, and the task is
+\begin{equation}
+\hat Y_{t^\ast}=f_\theta(\mathcal C_K,\,b,\,t^\ast),\qquad b=B(\mathcal C,t^\ast),
+\end{equation}
+where $B$ is linear interpolation over all $N$ context frames and $\mathcal C_K$ the $K=6$ frames nearest in $|t_i-t^\ast|$ (random six of the twelve nearest during training). All errors are computed on $M^\ast$ only.
+
+\begin{figure}[h]
+\centering\includegraphics[width=0.7\textwidth]{\PT/figures/fig_timeline.pdf}
+\caption{Real test sample: six context acquisitions around the withheld target date.}
+\end{figure}
+
+%--------------------------------------------------------------------------------------------------
+\section{System Design and Implementation}
+\subsection{Linear-interpolation baseline}
+Per pixel, with the latest valid observation before the target ($t_b$) and the earliest after ($t_a$),
+\begin{equation}
+b(p)=(1-\omega)X_b(p)+\omega X_a(p),\qquad \omega=\frac{t^\ast-t_b}{t_a-t_b}.
+\end{equation}
+One-sided pixels hold the nearest valid observation; pixels with no valid context use a fixed per-band fallback. A persistence baseline (nearest frame) is also reported.
+
+\subsection{Network}
+One denoiser architecture (11,449,209 parameters) is used by both stages (Figure~\ref{fig:arch}). Context frames are encoded by a shared encoder with per-frame metadata ($\Delta t$, $|\Delta t|$, clear fraction, season phase), mixed by masked per-pixel attention pooling over frames at three scales, and injected into a U-Net through zero-initialised $1\times1$ convolutions. The U-Net sees the noisy scaled residual, the reference prediction and a baseline-kind map (12 channels), works at $64\times64$ after a $2\times2$ patchify, and outputs the residual through a zero-initialised head and pixel-shuffle. The embedding added to every residual block is an MLP of the sinusoidal diffusion-step embedding plus a metadata embedding of target year and Fourier season phase. No longitude/latitude is used (with five training areas they would allow site memorisation).
+
+\begin{figure}[h]
+\centering\adjustbox{max width=\textwidth}{\input{\PT/figures/fig_arch.tex}}
+\caption{Denoiser data flow (\texttt{stdiff/model.py}). The regression stage uses $x_\tau=0$ and no $\tau$ embedding.}\label{fig:arch}
+\end{figure}
+
+\textbf{Residual parameterisation.} With reference $\bar x$ and scale $s$: $\hat x=\mathrm{clip}(\bar x+s\hat r,-1,1)$, where the target residual is $r=(x^\ast-\bar x)/s$.
+
+\subsection{Stage 1: regression}
+Reference $\bar x$ is the linear baseline; loss is masked $L_1$ on $r$; $s=0.1428$. The output layer is zero-initialised, so training starts from the linear baseline.
+
+\subsection{Stage 2: conditional residual diffusion}
+A second, randomly initialised copy of the network models the residual around the \emph{frozen} stage-1 prediction ($s=0.1364$, estimated on validation residuals). Training uses the forward process, $v$-target and min-SNR loss of Section~2; sampling uses DDIM with 25 steps and six members. The reported outputs are the first member (single sample) and the ensemble mean.
+
+\subsection{Code organisation and tests}
+\begin{table}[h]\centering\footnotesize
+\caption{Main code modules (\texttt{stdiff/} unless stated).}
+\begin{tabular}{@{}L{4.0cm}L{11.5cm}@{}}\toprule
+Module & Role\\\midrule
+\texttt{extract\_sentinel2.py}, \texttt{build\_dataset.py}, \texttt{validate\_dataset.py} & STAC discovery/download, mask and target building, manifests, integrity and leakage checks\\
+\texttt{s2lib.py} & radiometry, mask bits, normalisation\\
+\texttt{data.py}, \texttt{ds.py} & archive access, linear interpolation, torch dataset (context choice, augmentation, metadata)\\
+\texttt{precompute\_baseline.py}, \texttt{patch\_cache.py} & cached baselines/targets and patch-major cache (fixes a memory-mapped read stall)\\
+\texttt{model.py}, \texttt{diffusion.py}, \texttt{engine.py} & network, diffusion maths and DDIM, predictor chaining the two stages\\
+\texttt{train.py} & training, EMA, validation-based checkpoint selection, resumable\\
+\texttt{evaluate.py}, \texttt{analyze.py} & registered evaluation; metrics, cluster bootstrap, strata\\
+\texttt{make\_examples.py}, \texttt{plots.py}, \texttt{website/} & website examples and figures\\
+\texttt{experiments/scripts/} & follow-up audit, ablations, LOSO, LOO-gate\\
+\bottomrule\end{tabular}
+\end{table}
+The test suite (\texttt{tests/}) was run for this report: 28 tests pass. It covers the cosine schedule, $v$-prediction round trip, DDIM with an oracle $v$ recovering the target, min-SNR bounds, zero-initialised output, metric definitions, band order, leakage (target never in context), cache equality, linear interpolation exactness, and predictor chaining.
+
+%--------------------------------------------------------------------------------------------------
+\section{Training Procedure}
+\begin{table}[h]\centering\footnotesize
+\caption{Training configuration (run configs and logs).}\label{tab:train}
+\begin{tabular}{@{}L{3.0cm}L{5.8cm}L{5.8cm}@{}}\toprule
+ & Stage 1 (regression) & Stage 2 (diffusion)\\\midrule
+Reference $\bar x$ & linear baseline & frozen stage-1 EMA\\
+Objective & masked $L_1$ on $r$ & masked min-SNR $v$-MSE\\
+Scale $s$ & 0.1428 (train) & 0.1364 (validation)\\
+Steps / batch & 5,000 / 16 & 5,000 / 16\\
+Peak LR / warm-up & $3\times10^{-4}$ / 100 & $2\times10^{-4}$ / 100\\
+Validation & every 500 steps, 192 fixed Phoenix samples & every 1000 steps, 96 fixed Phoenix samples, 4 members, 20 DDIM steps\\
+Selected step & 3500 (val.\ MAE 0.01707; linear 0.02163) & 5000 (val.\ MAE 0.01657; linear 0.02033)\\
+\midrule
+Both & \multicolumn{2}{L{11.6cm}}{AdamW (wd 0.01, $\beta=(0.9,0.99)$) \cite{loshchilov2019adamw}; gradient clip 1.0; cosine LR to 5\% of peak; EMA $\min(0.999,(1+n)/(10+n))$; random rotation/flip; seed 0}\\
+\bottomrule\end{tabular}
+\end{table}
+Hardware: a single Apple M5 with 16~GB unified memory (PyTorch 2.14.1, MPS). Logged training speed averaged 0.55~s/step (stage 1) and 0.86~s/step (stage 2) including validation; full test inference (2,756 samples $\times$ 6 members $\times$ 25 steps) took 3,234~s. Figure~\ref{fig:curves} shows the training loss and validation MAE. Diagnostic runs and one aborted 375-step stage-1 run exist in the repository and were not used. The checkpoints are identified by SHA-256 (\texttt{b464e76f\ldots} and \texttt{57159f93\ldots}).
+
+\begin{figure}[h]
+\centering\includegraphics[width=\textwidth]{figures/training_curves.png}
+\caption{Training loss (smoothed) and validation MAE on the fixed validation subsets (from the project website assets). Dashed lines: linear interpolation on each subset.}\label{fig:curves}
+\end{figure}
+
+%--------------------------------------------------------------------------------------------------
+\section{Evaluation Protocol and Metrics}
+\textbf{Registered protocol.} Written and hashed (SHA-256 \texttt{7e44f003\ldots}) on 2026-10-18, before test inference on 2026-10-19: full test split, identical valid-pixel support for all methods, primary metric masked MAE (ensemble mean vs.\ linear, paired), 95\% cluster bootstrap (10,000 resamples), and the rule that a model counts as ``improved'' only if the interval of (linear MAE $-$ model MAE) is entirely above zero. Checkpoints were selected on validation data only; the test split was evaluated once for the registered models.
+
+\textbf{Metrics} (per sample over valid pixels $V$ and four bands, reflectance units; $n=4|V|$):
+\begin{align}
+\mathrm{MAE}_j&=\tfrac1n\textstyle\sum|y-\hat y|, & \mathrm{MSE}_j&=\tfrac1n\textstyle\sum(y-\hat y)^2,\\
+\mathrm{PSNR}_j&=10\log_{10}\tfrac{0.4^2}{\mathrm{MSE}_j}, & \mathrm{RMSE}&=\sqrt{\tfrac1J\textstyle\sum_j\mathrm{MSE}_j}.
+\end{align}
+SSIM \cite{wang2004ssim} uses data range 0.4. \textbf{Two PSNR conventions} are reported: $\mathrm{PSNR}_\mathrm{s}$ (mean of per-sample PSNR, the registered one) and $\mathrm{PSNR}_\mathrm{p}=10\log_{10}\bigl(0.4^2/\tfrac1J\sum_j\mathrm{MSE}_j\bigr)$, which is consistent with RMSE; they rank methods differently. Uncertainty: the nominal 90\% interval $\hat\mu\pm1.645\hat\sigma$ over six members; empirical \emph{coverage} is the fraction of valid pixel-bands inside it (target $\approx0.90$); CRPS \cite{gneiting2007scoring} and spread/error are also computed. Paired differences use cluster bootstrap \cite{field2007bootstrapping}.
+
+%--------------------------------------------------------------------------------------------------
+\section{Results}
+\subsection{Registered test results}
+\begin{table}[h]\centering\footnotesize
+\caption{Registered test split (Punjab and Flevoland; 2,756 samples). Negative paired values mean linear interpolation is better.}\label{tab:main}
+\tabinput{\PT/tables/tab_main.tex}
+\end{table}
+\begin{figure}[h]
+\centering\includegraphics[width=\textwidth]{\PT/figures/fig_metrics.pdf}
+\caption{Test metrics; the LOO-gate (follow-up, developed after test results were known) is shown for context.}\label{fig:metrics}
+\end{figure}
+
+\textbf{Reading the table.}
+\begin{itemize}
+\item Linear interpolation has the lowest MAE and the highest $\mathrm{PSNR}_\mathrm{s}$ and SSIM; the diffusion ensemble mean has the lowest RMSE ($-9.8\%$ vs.\ linear). The registered rule is \emph{not} met for any learned method (intervals entirely below zero).
+\item The models beat linear interpolation on only 41\% (regression) and 38\% (diffusion mean) of samples, yet have lower RMSE and higher $\mathrm{PSNR}_\mathrm{p}$: they change the error distribution. Exploratory check: in the 10\% of samples with the largest linear error they reach MAE 0.0275/0.0272 versus 0.0411, while being worse on the other 90\% (this involves regression to the mean and is descriptive only).
+\item A single sample is clearly worse than the ensemble mean ($+1.80\times10^{-3}$ MAE, CI [1.65, 1.95]). The ensemble mean is indistinguishable from its own regression stage ($-0.07\times10^{-3}$, CI [$-0.19$, $+0.05$]): \textbf{the diffusion stage adds no point accuracy.}
+\end{itemize}
+
+\begin{table}[h]\centering\footnotesize
+\caption{Test MAE ($10^{-2}$) by area and band.}
+\tabinput{\PT/tables/tab_area_band.tex}
+\end{table}
+
+\begin{figure}[p]
+\centering\includegraphics[width=\textwidth]{\PT/figures/fig_visual.pdf}
+\caption{Fixed-rule, unfiltered test examples (two per test area plus the largest-gap case). RGB = B04,B03,B02 (0--0.30 reflectance); inset: patch MAE; right: standard deviation over six members. Rows 2--4 favour linear interpolation; in row 5 the reference itself appears hazy.}\label{fig:visual}
+\end{figure}
+Figure~\ref{fig:visual} shows five examples selected by a rule fixed before looking at any prediction; in three of five the learned models are worse than linear interpolation. Differences in RGB are subtle; the ensemble standard deviation is spatially structured (higher near edges and bright structures).
+
+\subsection{Exploratory strata (after test results were known)}
+\begin{table}[h]\centering\footnotesize
+\caption{Exploratory strata on the test split (MAE $10^{-2}$; $\Delta$ = linear $-$ diffusion mean in $10^{-3}$ with 95\% CI).}\label{tab:strata}
+\tabinput{\PT/tables/tab_strata.tex}
+\end{table}
+\begin{figure}[h]
+\centering\includegraphics[width=0.62\textwidth]{\PT/figures/fig_gap.pdf}
+\caption{Exploratory: test MAE versus days to the nearest context acquisition (LOO-gate: the follow-up estimator of Section~9.4).}\label{fig:gap}
+\end{figure}
+When a context acquisition is within five days (87.2\% of samples: 2,404 of 2,756; the project's earlier report said 86\%, which is not reproduced) linear interpolation is clearly better; for larger gaps the learned models lead but intervals include zero. The learned models lose most in June--August. These are hypothesis-generating, not confirmatory.
+
+\subsection{Uncertainty}
+The six-member ensemble has CRPS 0.0136, spread 0.0098 and spread/error 0.56: it is under-dispersed. Nominal-90\% coverage is 53.6\% (Table~\ref{tab:calib}, Figure~\ref{fig:cov}). Because CRPS equals MAE for a point forecast, the diffusion CRPS (0.0136) is lower than linear's MAE (0.0156) even though the ensemble-mean MAE is higher; the ensemble spread carries information, but it is not calibrated.
+\begin{table}[h]\centering\footnotesize
+\caption{Nominal 90\% interval coverage. T: original test; C: eight new areas. $^{\rm a}$Multiplier from development sites only. $^{\rm b}$Scale-normalised band calibrated on development sites.}\label{tab:calib}
+\tabinput{\PT/tables/tab_calib.tex}
+\end{table}
+\begin{figure}[h]
+\centering\includegraphics[width=0.62\textwidth]{\PT/figures/fig_coverage.pdf}
+\caption{Empirical coverage of nominal 90\% intervals.}\label{fig:cov}
+\end{figure}
+Development-site diagnostics show under-dispersion is not mainly an in-sample artefact of stage 2 (nominal coverage 70\% on training vs.\ 76\% on the unseen validation area); measured contributors include only six members, a strong dependence of spread on the DDIM step count (10$\to$50 steps: $\times1.4$) and weak spread--error correlation (Spearman 0.25).
+
+\subsection{Follow-up: why did the models lose, and does it generalise?}
+After the negative result, a follow-up phase (hypotheses logged before each run) was carried out; the original checkpoints, protocol and results were not modified. Decisions were made on the six non-test areas by \emph{leave-one-site-out} (LOSO) analysis; the test split is non-confirmatory for anything developed afterwards. A second protocol (SHA-256 \texttt{bb260890\ldots}) governs a one-time evaluation on \textbf{eight new areas} (Iowa, Po valley, North China Plain, California, S\~ao Paulo, Lincolnshire, Black Forest, Madrid; 10,682 samples) processed with the unchanged policy.
+
+\textbf{LOSO.} Retraining the stage-1 recipe per held-out development site (Table~\ref{tab:loso}) shows the learned correction transfers on average (site-mean ratio 0.918) but unevenly: large gains at 2-day-revisit sites, none at Balaton, Berlin and Pampas.
+\begin{table}[h]\centering\footnotesize
+\caption{Leave-one-site-out on development sites ($^\dagger$LOO-gate on the same sites, every 4th sample).}\label{tab:loso}
+\tabinput{\PT/tables/tab_loso.tex}
+\end{table}
+
+\textbf{LOO-gate (training-free).} For each sample, seven per-pixel candidates are formed from the 24 nearest frames (linear interpolation; Gaussian-kernel means with bandwidth 10/20/40 days; medians of the 3/5/9 nearest valid observations). Each candidate is scored by how well it predicts the 8 nearest \emph{context} frames from the others, and the prediction is the softmin mixture
+\begin{equation}
+\hat Y=\sum_c w_c\hat c,\qquad w_c\propto\exp\!\Bigl(-\tfrac{E_c-\min E}{0.05\,\min E}\Bigr).
+\end{equation}
+No target pixel and no learned parameter is used. Its 90\% interval is $\hat Y\pm q_bE_w$ with development-calibrated multipliers $q_b$. It was designed after the test results were known and its configuration was chosen by nested LOSO.
+
+\begin{table}[h]\centering\footnotesize
+\caption{Follow-up evaluation (one run each). C: eight new areas (primary); T: original test (non-confirmatory); $^\dagger$developed after test results were known.}\label{tab:confirm}
+\tabinput{\PT/tables/tab_confirm.tex}
+\end{table}
+\begin{table}[h]\centering\footnotesize
+\caption{Per-area results on the new areas ($^\ddagger$non-agricultural controls).}\label{tab:confirmarea}
+\tabinput{\PT/tables/tab_confirm_area.tex}
+\end{table}
+On the new areas the registered regression network reduces MAE ($+1.81\times10^{-3}$, CI [1.23, 2.45], 8 of 8 areas) and the diffusion ensemble mean does too on its evaluated subset ($+1.64\times10^{-3}$); a single sample does not. The LOO-gate reduces MAE by 20.0\% ($+3.16\times10^{-3}$, CI [2.33, 4.14], 7 of 8 areas), meeting both pre-registered conditions; its intervals cover 90.9\%. Diffusion intervals cover 60.2\% (76.7\% after a development-derived rescaling). The comparison of interval quality is not like-for-like (the gate band was calibrated on development data).
+
+%--------------------------------------------------------------------------------------------------
+\section{Demonstration Website}
+The folder \texttt{website/} contains a static site (built by \texttt{website/build\_site.py} from \texttt{template.html}) that displays \emph{only real outputs}: no mock-ups. Launch: \texttt{python3 -m http.server -d website 8000}, then open \texttt{http://localhost:8000}.
+\begin{itemize}
+\item \textbf{Examples.} Five test samples selected by a fixed, output-independent rule (hash-ranked: two per test area plus the largest-gap case). For each: the context frames with dates and clear fractions, the held-out reference, linear baseline, regression stage, diffusion ensemble mean and one sample, error maps, an ensemble-uncertainty map, per-sample metrics, timings, and downloads (\texttt{.npz} arrays and PNGs).
+\item \textbf{Results and training.} The registered test table, MAE by area (\texttt{assets/test\_mae\_by\_area.png}) and training curves (\texttt{assets/training\_curves.png}); checkpoint identifiers and SHA-256.
+\item \textbf{Honesty sections.} What was adapted from DiffusionSat and what was not; limitations; reproduction commands.
+\end{itemize}
+The page was generated on 2026-10-19 and therefore shows the \emph{registered} results; it does not include the follow-up LOO-gate (follow-up example data and figures exist in \texttt{website/data/followup\_examples.json} and \texttt{website/assets/fig\_followup\_*.png} but are not referenced by \texttt{index.html}). The project report states that the page was checked in headless Chrome at 1280~px and 390~px widths; we did not repeat that check for this report.
+
+%--------------------------------------------------------------------------------------------------
+\section{Discussion}
+\textbf{Why interpolation is hard to beat here (measured, mostly development sites).} (i) With a context date within five days, interpolation is already accurate. (ii) An oracle that removes the per-band patch-mean offset would cut the linear MAE by 20--47\% at development sites, and 51--95\% of that offset variance is shared by all 25 patches of a date: the dominant error is an \emph{acquisition-level radiometric offset}, not local land change. A network cannot know the target date's own offset.
+
+\textbf{Validation--test mismatch.} Checkpoints were chosen on one arid-urban area with 2-day gaps; stage-1 improved there (MAE ratio 0.79) but not on the 5-day cropland test areas (ratio 1.13). \textbf{Date reliance.} Shuffling the target date at inference removes about 80\% of the stage-1 gain on the validation area (0.0169$\to$0.0204; linear 0.0211), so the network uses absolute date strongly (hypothesis: a date/orbit lookup). Yet the same network beats linear on all eight new areas, so this does not by itself prevent transfer.
+
+\textbf{Diffusion specifically.} Stage 1 is trained with $L_1$ (aligned with MAE) and still loses on test; stage 2's $v$-MSE objective gives a sample mean with no MAE benefit over its base; single samples cost about +10\% MAE; and spread is under-dispersed. A plausible-looking sample is not an accurate reconstruction.
+
+\textbf{Haze threshold.} Test-set composition was influenced by a test-area pilot. No method is mechanically favoured, but we cannot quantify the effect.
+
+\section{Limitations}
+\begin{itemize}
+\item Only two test areas (both cropland, $\sim$5-day revisit); one validation area; limited climate and land-cover diversity; no land-cover labels (SCL only); one sensor and period (2023--2024).
+\item Haze-threshold provenance (test-area pilot); residual haze in targets counts as error.
+\item Learned models do not beat linear interpolation in MAE on the registered test split; diffusion adds no point accuracy; diffusion intervals are miscalibrated.
+\item DiffusionSat was studied, not reproduced; no pretrained weights; no ablation isolates which borrowed ingredient matters.
+\item Single laptop-class machine, 5,000 steps per stage, 11.45\,M parameters.
+\item The reported clipping at 0.4 reflectance matters for validation-based decisions (the linear-vs-gate ratio at Phoenix moves from 0.70 to 0.95 against unclipped targets).
+\item Follow-up estimator was designed after test results; its confirmatory evidence is the eight-area set only (same sensor/period/processing); diffusion was evaluated on one ninth of it; two follow-up experiments were not completed and are not reported.
+\end{itemize}
+
+\section{Conclusion and Future Work}
+A from-scratch, DiffusionSat-inspired residual diffusion model did not beat per-pixel linear interpolation in MAE on two held-out cropland areas under a protocol registered in advance; the diffusion stage added no point accuracy and its intervals were under-dispersed. The follow-up shows the picture depends on geography: the same networks beat linear interpolation on eight new areas, and a simple training-free temporal estimator did so more consistently with calibrated intervals. Unresolved: whether any learned model can match that estimator, why the networks fail at short gaps on the test sites, and whether the diffusion stage can add skill.
+
+\textbf{Future work (not evaluated):} learned residual correction on top of a robust temporal baseline; conditioning that does not rely on absolute date; MAE- and spectrum-aligned losses; cross-fitted or recalibrated ensembles; more regions with independent temporal and geographic test sets; additional baselines and ablations (metadata, attention pooling, ensemble size, sampler).
+
+%--------------------------------------------------------------------------------------------------
+\appendix
+\section{Reproduction}
+\begin{footnotesize}
+\begin{verbatim}
+# environment folders in the repository: .venv-extract (data), .venv-model (training)
+.venv-model/bin/python -m pytest -q tests                       # 28 tests
+python -m stdiff.train --name reg_v2_s1b --mode regression --steps 5000 --lr 3e-4 --workers 2
+python -m stdiff.train --name dif_v2_s2 --mode diffusion --base-ckpt runs/reg_v2_s1b/best.pt \
+       --steps 5000 --val-every 1000 --val-n 96 --workers 2
+python -m stdiff.evaluate --split test --diffusion runs/dif_v2_s2/best.pt --members 6 --steps 25 \
+       --out runs/eval/test_final && python -m stdiff.analyze --eval-dir runs/eval/test_final
+python3 -m http.server -d website 8000                          # demonstration website
+# this report and the paper
+cd report && tectonic -X compile report.tex
+.venv-model/bin/python research_paper/verify_numbers.py         # re-checks quoted numbers
+\end{verbatim}
+\end{footnotesize}
+(The training and evaluation commands are taken from the project's final report; they were not re-executed for this document. Dataset construction commands are in \texttt{README\_dataset.md}.)
+
+\section{Repository map}
+\begin{small}\begin{tabular}{@{}L{4.2cm}L{11cm}@{}}\toprule
+Path & Content\\\midrule
+\texttt{config/} & extraction configurations (development areas; eight new areas)\\
+\texttt{data/} & Sentinel-2 archives, manifests, caches (about 40~GB in total with environments)\\
+\texttt{stdiff/} & model, diffusion, training, evaluation, analysis code\\
+\texttt{runs/} & checkpoints, logs, registered test evaluation, \texttt{CHECKPOINT\_HASHES.txt}\\
+\texttt{docs/} & final report, follow-up report, DiffusionSat analysis, registered protocols and hashes\\
+\texttt{experiments/} & follow-up scripts, logs, result files, experiment log\\
+\texttt{website/} & demonstration site\\
+\texttt{external/DiffusionSat/} & official repository clone, read-only reference (no weights)\\
+\texttt{research\_paper/} & IEEE paper, figures, tables, verification report\\
+\texttt{report/} & this report\\
+\bottomrule\end{tabular}\end{small}
+
+\bibliographystyle{IEEEtran}
+\bibliography{../research_paper/references}
+\end{document}

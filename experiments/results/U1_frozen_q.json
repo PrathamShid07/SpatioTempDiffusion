@@ -1,0 +1,10 @@
+{
+ "q90_per_band_B02_B03_B04_B08": [
+  1.6333900808726642,
+  1.6912515704123516,
+  1.8397123996949285,
+  2.3865903048505683
+ ],
+ "scale": "half-width_b = q_b * E_w ; E_w = LOO-score-weighted mean abs leave-one-frame-out error of the gate (reflectance)",
+ "calibration_data": "six development sites (train 03,04,06,07,08 + validation 05), 1.98M pixel-bands from every 8th sample"
+}

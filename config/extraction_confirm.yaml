@@ -1,0 +1,78 @@
+# SpatioTempDiff - CONFIRMATORY extraction configuration (new, independent study areas; created 2026-10-26 before any model/estimator
+# was evaluated on them).  Identical processing/quality policy to config/extraction.yaml; only the areas and the split differ.
+# Edit this file, not the code. Bounding boxes are [west, south, east, north] in lon/lat (EPSG:4326).
+# Every AOI is ~6.4 km x 6.4 km (640 x 640 px at 10 m); the pipeline snaps it to the native
+# Sentinel-2 10 m pixel grid of the chosen MGRS tile, so no resampling of optical data happens.
+
+stac_url: https://planetarycomputer.microsoft.com/api/stac/v1
+collection: sentinel-2-l2a
+
+optical_bands: [B02, B03, B04, B08]   # blue, green, red, NIR (10 m native)
+quality_band: SCL                     # 20 m native, nearest-neighbour to 10 m
+resolution_m: 10
+datetime: "2023-01-01/2024-12-31"     # processing baselines >= 04.00 only (BOA offset -1000)
+min_processing_baseline: "04.00"
+max_scene_cloud_cover: 90             # initial STAC filter only; tile-wide value is NOT a local cloud estimate
+max_scenes_per_area: 400              # abort (never silently truncate) if exceeded
+
+# Patch grid (no overlap -> no adjacent-patch leakage). AOI size is cropped to a multiple of this.
+patch_size: 128
+patch_stride: 128
+
+# Quality / target policy (SCL-derived; SCL is a quality indicator, not cloud ground truth)
+mask_policy:
+  clear_classes: [4, 5, 6]            # vegetation, not-vegetated, water
+  cloud_classes: [8, 9, 10]           # medium/high probability cloud, thin cirrus
+  shadow_classes: [3]
+  snow_ice_classes: [11]
+  uncertain_classes: [2, 7]           # dark area pixels, unclassified (never treated as clear)
+  invalid_classes: [0, 1]             # no data, saturated/defective
+  dilation_px: 4                      # clear_eroded = clear AND not within 4 px (40 m) of cloud/shadow/invalid
+target_min_clear_fraction: 0.95       # patch fraction of clear_eroded pixels for a date to be a clean target
+max_target_haze_excess_b02: 0.03    # SCL misses fog/haze: targets need patch-median B02 excess over the AOI's clear-sky median <= this (reflectance)
+context_min_valid_fraction: 0.20      # patch fraction of clear pixels for a date to be useful context
+min_context_dates: 4
+
+split:
+  seed: 20261026
+  fractions: {train: 0, validation: 0, test: 8}   # every area is a confirmatory test area
+  min_split_separation_km: 50
+
+download:
+  workers: 4
+  retries: 4
+  backoff_seconds: 5
+
+areas:
+  - id: confirm_01
+    name: iowa_cornbelt_us
+    landscape: agriculture (rain-fed corn/soy, continental)
+    bbox: [-93.6340, 41.9710, -93.5660, 42.0290]
+  - id: confirm_02
+    name: po_valley_it
+    landscape: agriculture (irrigated rice/maize, frequently cloudy)
+    bbox: [8.6657, 45.1710, 8.7343, 45.2290]
+  - id: confirm_03
+    name: north_china_plain_cn
+    landscape: agriculture (winter wheat / summer maize double cropping)
+    bbox: [115.1660, 36.8710, 115.2340, 36.9290]
+  - id: confirm_04
+    name: central_valley_ca_us
+    landscape: agriculture (irrigated orchards and row crops, Mediterranean climate)
+    bbox: [-120.2340, 36.5710, -120.1660, 36.6290]
+  - id: confirm_05
+    name: sao_paulo_sugarcane_br
+    landscape: agriculture (sugarcane, southern hemisphere, tropical)
+    bbox: [-48.2340, -21.5290, -48.1660, -21.4710]
+  - id: confirm_06
+    name: lincolnshire_arable_uk
+    landscape: agriculture (temperate arable, frequently cloudy)
+    bbox: [-0.1340, 52.9710, -0.0660, 53.0290]
+  - id: confirm_07
+    name: black_forest_de
+    landscape: mixed forest / pasture (non-agricultural control)
+    bbox: [8.2160, 48.3710, 8.2840, 48.4290]
+  - id: confirm_08
+    name: madrid_periurban_es
+    landscape: peri-urban built-up + dry grassland (non-agricultural control)
+    bbox: [-3.7340, 40.4710, -3.6660, 40.5290]

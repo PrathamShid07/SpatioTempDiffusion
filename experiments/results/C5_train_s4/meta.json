@@ -1,0 +1,15 @@
+{
+  "split": "train",
+  "root": "/Users/ps07/Desktop/GenAi/data/planetary_computer",
+  "stride": 4,
+  "n": 2055,
+  "params": {
+    "n_loo": 8,
+    "tau": 0.05,
+    "sub": 2,
+    "min_px": 500
+  },
+  "nwin": 24,
+  "wall_seconds": 346.42127203941345,
+  "method": "loo_gate"
+}

@@ -1,0 +1,18 @@
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Method & MAE & RMSE & PSNR$_\text{s}$ & PSNR$_\text{p}$ & SSIM \\
+ & ($10^{-2}$) & ($10^{-2}$) & (dB) & (dB) & \\
+\midrule
+Linear interpolation & 1.559 & 2.728 & 27.13 & 23.32 & 0.842 \\
+Persistence & 1.766 & 3.057 & 26.11 & 22.33 & 0.813 \\
+Regression (stage 1) & 1.755 & 2.473 & 26.03 & 24.18 & 0.832 \\
+Diffusion, 1 sample & 1.942 & 2.665 & 24.72 & 23.53 & 0.759 \\
+Diffusion, ensemble mean (6) & 1.762 & 2.462 & 25.88 & 24.22 & 0.825 \\
+\midrule
+\multicolumn{6}{@{}l}{\emph{Paired difference in MAE, linear $-$ method ($10^{-3}$; 95\% cluster-bootstrap CI; win rate)}}\\
+Persistence & \multicolumn{3}{c}{$-$2.07 [$-$3.22, $-$0.93]} & \multicolumn{2}{c}{0.25} \\
+Regression (stage 1) & \multicolumn{3}{c}{$-$1.96 [$-$3.23, $-$0.63]} & \multicolumn{2}{c}{0.41} \\
+Diffusion, 1 sample & \multicolumn{3}{c}{$-$3.83 [$-$5.04, $-$2.54]} & \multicolumn{2}{c}{0.22} \\
+Diffusion, ensemble mean (6) & \multicolumn{3}{c}{$-$2.03 [$-$3.29, $-$0.70]} & \multicolumn{2}{c}{0.38} \\
+\bottomrule
+\end{tabular}

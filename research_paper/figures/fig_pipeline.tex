@@ -1,0 +1,12 @@
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=1.5pt, align=center, font=\scriptsize, inner sep=3pt, text width=2.45cm, minimum height=1.75cm, fill=blue!4},
+  split/.style={draw, rounded corners=1.5pt, align=center, font=\scriptsize, inner sep=3pt, text width=2.45cm, minimum height=1.75cm, fill=orange!10},
+  arr/.style={-{Stealth[length=4pt]}, thick}]
+\node[box] (a) at (0,0) {\textbf{1. Sentinel-2 L2A}\\ STAC / Planetary Computer\\ B02, B03, B04, B08 (10\,m) + SCL\\ 8 AOIs, 2023--2024, 1{,}258 scenes};
+\node[box] (b) at (3.0,0) {\textbf{2. Quality masks}\\ SCL $\to$ clear / cloud / shadow / invalid\\ \emph{clear\_eroded} (4\,px)\\ $\rho=(\mathrm{DN}-1000)/10^4$};
+\node[box] (c) at (6.0,0) {\textbf{3. Patches \& targets}\\ $128{\times}128$, 25 per AOI\\ target: $\ge$95\% clear, no invalid, B02 haze $\le0.03$; context: $\ge$20\% clear};
+\node[box] (d) at (9.0,0) {\textbf{4. Manifests}\\ (patch, target date, context indices)\\ 15{,}922 samples\\ target $\notin$ context};
+\node[split] (e) at (12.0,0) {\textbf{5. Geographic split}\\ by whole AOI\\ 5 train / 1 val / 2 test\\ 8{,}217 / 4{,}949 / 2{,}756};
+\node[box] (f) at (15.0,0) {\textbf{6. Models \& eval.}\\ fit on train; checkpoint on val; registered test; cluster-bootstrap CI};
+\foreach \s/\t in {a/b,b/c,c/d,d/e,e/f} \draw[arr] (\s.east) -- (\t.west);
+\end{tikzpicture}

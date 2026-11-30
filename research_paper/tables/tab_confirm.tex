@@ -1,0 +1,19 @@
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{C: 8 new areas (primary)} & & \multicolumn{3}{c}{T: original test (non-conf.)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){6-8}
+Method & MAE & RMSE & PSNR$_\text{p}$ & & MAE & RMSE & PSNR$_\text{p}$ \\
+ & ($10^{-2}$) & ($10^{-2}$) & (dB) & & ($10^{-2}$) & ($10^{-2}$) & (dB) \\
+\midrule
+Linear interpolation & 1.579 & 2.906 & 22.78 & & 1.559 & 2.728 & 23.32 \\
+Regression (registered) & 1.398 & 2.239 & 25.04 & & 1.755 & 2.473 & 24.18 \\
+LOO-gate$^\dagger$ & 1.263 & 2.013 & 25.96 & & 1.311 & 1.944 & 26.27 \\
+\midrule
+\multicolumn{8}{@{}l}{\emph{C subset ($n$=1{,}187, every 9th sample), same samples for all rows}}\\
+Linear interpolation & 1.598 & 2.946 & 22.66 & & \multicolumn{3}{c}{} \\
+Regression (registered) & 1.406 & 2.252 & 24.99 & & \multicolumn{3}{c}{} \\
+Diffusion, 1 sample & 1.614 & 2.442 & 24.29 & & \multicolumn{3}{c}{} \\
+Diffusion, ensemble mean (6) & 1.434 & 2.244 & 25.02 & & \multicolumn{3}{c}{} \\
+LOO-gate$^\dagger$ & 1.261 & 2.008 & 25.98 & & \multicolumn{3}{c}{} \\
+\bottomrule
+\end{tabular}

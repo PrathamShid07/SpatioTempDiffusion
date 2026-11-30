@@ -1,0 +1,586 @@
+{
+  "selection_rule": "(fixed before any prediction is looked at; metadata only, never uses model output or target error):\n  * rank every TEST sample by sha256(\"stdiff-web-v1|\" + sample_id)\n  * routine examples: the 2 best-ranked samples of each test study area  (4 examples)\n  * challenging example: the test sample with the LARGEST gap between the target date and its nearest usable\n    context date (ties broken by rank), i.e. the hardest temporal-extrapolation case.",
+  "checkpoint": {
+    "path": "runs/dif_v2_s2/best.pt",
+    "step": 5000,
+    "val_mae": 0.016568053513765335
+  },
+  "base_checkpoint": {
+    "path": "runs/reg_v2_s1b/best.pt",
+    "step": 3500,
+    "val_mae": 0.017069337889552116
+  },
+  "checkpoint_sha256": "57159f937ebd1c0d9e118593bfdee42e547528fe46366a1fc4b19280543f8829",
+  "display": {
+    "rgb": "B04,B03,B02 linear stretch reflectance 0-0.30",
+    "false_colour": "B08,B04,B03 stretch 0-0.50",
+    "error_map": "mean abs error over bands, 0-0.06",
+    "uncertainty": "ensemble std, 0-0.03",
+    "upscale": "3x nearest neighbour"
+  },
+  "members": 6,
+  "ddim_steps": 25,
+  "seed": 2024,
+  "examples": [
+    {
+      "id": "ex1",
+      "sample_id": "study_area_01_r01c04_t0014",
+      "why_selected": "routine (study_area_01)",
+      "area_id": "study_area_01",
+      "area_name": "punjab_agri_in",
+      "landscape": "agriculture (irrigated wheat/rice, subtropical)",
+      "target_date": "2023-03-23",
+      "target_scene_id": "S2A_MSIL2A_20230323T053641_R005_T43REQ_20240830T011242",
+      "patch": {
+        "row": 128,
+        "col": 512,
+        "size": 128
+      },
+      "context": [
+        {
+          "date": "2023-03-13",
+          "scene_id": "S2A_MSIL2A_20230313T053641_R005_T43REQ_20240819T120009",
+          "days_from_target": -10.0,
+          "clear_fraction": 1.0,
+          "img": "ex1_ctx0"
+        },
+        {
+          "date": "2023-04-02",
+          "scene_id": "S2A_MSIL2A_20230402T053641_R005_T43REQ_20240828T234114",
+          "days_from_target": 10.0,
+          "clear_fraction": 0.988,
+          "img": "ex1_ctx1"
+        },
+        {
+          "date": "2023-04-07",
+          "scene_id": "S2B_MSIL2A_20230407T053649_R005_T43REQ_20240828T054157",
+          "days_from_target": 15.0,
+          "clear_fraction": 1.0,
+          "img": "ex1_ctx2"
+        },
+        {
+          "date": "2023-03-03",
+          "scene_id": "S2A_MSIL2A_20230303T053731_R005_T43REQ_20240818T145301",
+          "days_from_target": -20.0,
+          "clear_fraction": 1.0,
+          "img": "ex1_ctx3"
+        },
+        {
+          "date": "2023-04-12",
+          "scene_id": "S2A_MSIL2A_20230412T053641_R005_T43REQ_20230412T152026",
+          "days_from_target": 20.0,
+          "clear_fraction": 1.0,
+          "img": "ex1_ctx4"
+        },
+        {
+          "date": "2023-04-17",
+          "scene_id": "S2B_MSIL2A_20230417T053649_R005_T43REQ_20240902T162802",
+          "days_from_target": 25.0,
+          "clear_fraction": 1.0,
+          "img": "ex1_ctx5"
+        }
+      ],
+      "n_context_total": 89,
+      "valid_fraction": 1.0,
+      "metrics": {
+        "linear": {
+          "mae": 0.017539914697408676,
+          "rmse": 0.019733369592311496,
+          "psnr": 26.13717482663633,
+          "mae_B02": 0.020578991621732712,
+          "mae_B03": 0.018347937613725662,
+          "mae_B04": 0.01472749374806881,
+          "mae_B08": 0.01650523580610752,
+          "ssim": 0.9244154072998634
+        },
+        "regression": {
+          "mae": 0.014220152050256729,
+          "rmse": 0.017354518185744662,
+          "psnr": 27.252948609801088,
+          "mae_B02": 0.019428201019763947,
+          "mae_B03": 0.013592476956546307,
+          "mae_B04": 0.011010410264134407,
+          "mae_B08": 0.012849518097937107,
+          "ssim": 0.9148234842568876
+        },
+        "diffusion_mean": {
+          "mae": 0.014883238822221756,
+          "rmse": 0.018213177715779655,
+          "psnr": 26.833485321392466,
+          "mae_B02": 0.019901379942893982,
+          "mae_B03": 0.013656175695359707,
+          "mae_B04": 0.011347929015755653,
+          "mae_B08": 0.014627473428845406,
+          "ssim": 0.8967296389987539
+        },
+        "diffusion_sample": {
+          "mae": 0.017022470012307167,
+          "rmse": 0.021137318441459604,
+          "psnr": 25.540202021384385,
+          "mae_B02": 0.020847290754318237,
+          "mae_B03": 0.015332777053117752,
+          "mae_B04": 0.014160802587866783,
+          "mae_B08": 0.017749007791280746,
+          "ssim": 0.8211832844430229
+        }
+      },
+      "ensemble_spread_mean": 0.010499188676476479,
+      "timing_seconds": {
+        "diffusion_ensemble": 1.0030040740966797,
+        "ensemble_members": 6,
+        "diffusion_single_sample": 0.23263788223266602,
+        "regression_only": 0.007483243942260742,
+        "ddim_steps": 25,
+        "device": "mps"
+      }
+    },
+    {
+      "id": "ex2",
+      "sample_id": "study_area_01_r03c01_t0040",
+      "why_selected": "routine (study_area_01)",
+      "area_id": "study_area_01",
+      "area_name": "punjab_agri_in",
+      "landscape": "agriculture (irrigated wheat/rice, subtropical)",
+      "target_date": "2023-08-30",
+      "target_scene_id": "S2A_MSIL2A_20230830T053651_R005_T43REQ_20230830T131638",
+      "patch": {
+        "row": 384,
+        "col": 128,
+        "size": 128
+      },
+      "context": [
+        {
+          "date": "2023-09-04",
+          "scene_id": "S2B_MSIL2A_20230904T053649_R005_T43REQ_20241103T223544",
+          "days_from_target": 5.0,
+          "clear_fraction": 1.0,
+          "img": "ex2_ctx0"
+        },
+        {
+          "date": "2023-09-09",
+          "scene_id": "S2A_MSIL2A_20230909T053651_R005_T43REQ_20241027T160649",
+          "days_from_target": 10.0,
+          "clear_fraction": 1.0,
+          "img": "ex2_ctx1"
+        },
+        {
+          "date": "2023-08-05",
+          "scene_id": "S2B_MSIL2A_20230805T053649_R005_T43REQ_20241026T063315",
+          "days_from_target": -25.0,
+          "clear_fraction": 0.786,
+          "img": "ex2_ctx2"
+        },
+        {
+          "date": "2023-09-29",
+          "scene_id": "S2A_MSIL2A_20230929T053641_R005_T43REQ_20241106T060150",
+          "days_from_target": 30.0,
+          "clear_fraction": 1.0,
+          "img": "ex2_ctx3"
+        },
+        {
+          "date": "2023-10-04",
+          "scene_id": "S2B_MSIL2A_20231004T053649_R005_T43REQ_20241109T020111",
+          "days_from_target": 35.0,
+          "clear_fraction": 0.995,
+          "img": "ex2_ctx4"
+        },
+        {
+          "date": "2023-07-21",
+          "scene_id": "S2A_MSIL2A_20230721T053651_R005_T43REQ_20241014T193742",
+          "days_from_target": -40.0,
+          "clear_fraction": 0.709,
+          "img": "ex2_ctx5"
+        }
+      ],
+      "n_context_total": 90,
+      "valid_fraction": 0.999755859375,
+      "metrics": {
+        "linear": {
+          "mae": 0.013666616752743721,
+          "rmse": 0.01748595061869884,
+          "psnr": 27.187414874914598,
+          "mae_B02": 0.012891125865280628,
+          "mae_B03": 0.012042737565934658,
+          "mae_B04": 0.013242132030427456,
+          "mae_B08": 0.016490468755364418,
+          "ssim": 0.8913782294892182
+        },
+        "regression": {
+          "mae": 0.016536755487322807,
+          "rmse": 0.020256686873881283,
+          "psnr": 25.90983152932548,
+          "mae_B02": 0.015063944272696972,
+          "mae_B03": 0.015289914794266224,
+          "mae_B04": 0.017019491642713547,
+          "mae_B08": 0.018773673102259636,
+          "ssim": 0.8875151806528756
+        },
+        "diffusion_mean": {
+          "mae": 0.015883637592196465,
+          "rmse": 0.0197951996159935,
+          "psnr": 26.110002115315247,
+          "mae_B02": 0.01454728189855814,
+          "mae_B03": 0.01491633802652359,
+          "mae_B04": 0.016138659790158272,
+          "mae_B08": 0.017932269722223282,
+          "ssim": 0.8795204878429557
+        },
+        "diffusion_sample": {
+          "mae": 0.01734398677945137,
+          "rmse": 0.021972944999492972,
+          "psnr": 25.203434453907633,
+          "mae_B02": 0.015264155343174934,
+          "mae_B03": 0.01601218432188034,
+          "mae_B04": 0.017902472987771034,
+          "mae_B08": 0.02019713632762432,
+          "ssim": 0.8429893267557957
+        }
+      },
+      "ensemble_spread_mean": 0.01017080619931221,
+      "timing_seconds": {
+        "diffusion_ensemble": 0.9385819435119629,
+        "ensemble_members": 6,
+        "diffusion_single_sample": 0.21265792846679688,
+        "regression_only": 0.009722709655761719,
+        "ddim_steps": 25,
+        "device": "mps"
+      }
+    },
+    {
+      "id": "ex3",
+      "sample_id": "study_area_02_r04c00_t0057",
+      "why_selected": "routine (study_area_02)",
+      "area_id": "study_area_02",
+      "area_name": "flevoland_agri_nl",
+      "landscape": "agriculture (polder farmland, frequently cloudy)",
+      "target_date": "2023-08-20",
+      "target_scene_id": "S2A_MSIL2A_20230820T103631_R008_T31UFU_20241023T045441",
+      "patch": {
+        "row": 512,
+        "col": 0,
+        "size": 128
+      },
+      "context": [
+        {
+          "date": "2023-08-18",
+          "scene_id": "S2B_MSIL2A_20230818T104629_R051_T31UFU_20241024T233252",
+          "days_from_target": -2.0,
+          "clear_fraction": 1.0,
+          "img": "ex3_ctx0"
+        },
+        {
+          "date": "2023-08-23",
+          "scene_id": "S2A_MSIL2A_20230823T104631_R051_T31UFU_20241025T201737",
+          "days_from_target": 3.0,
+          "clear_fraction": 0.077,
+          "img": "ex3_ctx1"
+        },
+        {
+          "date": "2023-09-07",
+          "scene_id": "S2B_MSIL2A_20230907T104629_R051_T31UFU_20241026T083843",
+          "days_from_target": 18.0,
+          "clear_fraction": 1.0,
+          "img": "ex3_ctx2"
+        },
+        {
+          "date": "2023-09-09",
+          "scene_id": "S2A_MSIL2A_20230909T103631_R008_T31UFU_20241105T003939",
+          "days_from_target": 20.0,
+          "clear_fraction": 1.0,
+          "img": "ex3_ctx3"
+        },
+        {
+          "date": "2023-09-14",
+          "scene_id": "S2B_MSIL2A_20230914T103639_R008_T31UFU_20241024T203501",
+          "days_from_target": 25.0,
+          "clear_fraction": 0.547,
+          "img": "ex3_ctx4"
+        },
+        {
+          "date": "2023-07-21",
+          "scene_id": "S2A_MSIL2A_20230721T103631_R008_T31UFU_20241016T143440",
+          "days_from_target": -30.0,
+          "clear_fraction": 0.276,
+          "img": "ex3_ctx5"
+        }
+      ],
+      "n_context_total": 73,
+      "valid_fraction": 0.999755859375,
+      "metrics": {
+        "linear": {
+          "mae": 0.011428953148424625,
+          "rmse": 0.015588975426709685,
+          "psnr": 28.184848377366777,
+          "mae_B02": 0.011719519272446632,
+          "mae_B03": 0.00806237943470478,
+          "mae_B04": 0.008648249320685863,
+          "mae_B08": 0.01728566363453865,
+          "ssim": 0.9127631503888409
+        },
+        "regression": {
+          "mae": 0.01227194257080555,
+          "rmse": 0.015975983117774015,
+          "psnr": 27.97184796790105,
+          "mae_B02": 0.016020704060792923,
+          "mae_B03": 0.00915782991796732,
+          "mae_B04": 0.00868039671331644,
+          "mae_B08": 0.01522884052246809,
+          "ssim": 0.9111433956047255
+        },
+        "diffusion_mean": {
+          "mae": 0.012795774266123772,
+          "rmse": 0.016456507619293452,
+          "psnr": 27.714446322760374,
+          "mae_B02": 0.01708247698843479,
+          "mae_B03": 0.00950608216226101,
+          "mae_B04": 0.009075251407921314,
+          "mae_B08": 0.015519289299845695,
+          "ssim": 0.9061377192318072
+        },
+        "diffusion_sample": {
+          "mae": 0.014880961738526821,
+          "rmse": 0.019566179126212183,
+          "psnr": 26.21107932404147,
+          "mae_B02": 0.0166943296790123,
+          "mae_B03": 0.01091339997947216,
+          "mae_B04": 0.011499962769448757,
+          "mae_B08": 0.020416153594851494,
+          "ssim": 0.8621054988279859
+        }
+      },
+      "ensemble_spread_mean": 0.010476243682205677,
+      "timing_seconds": {
+        "diffusion_ensemble": 0.9263150691986084,
+        "ensemble_members": 6,
+        "diffusion_single_sample": 0.21413683891296387,
+        "regression_only": 0.00810384750366211,
+        "ddim_steps": 25,
+        "device": "mps"
+      }
+    },
+    {
+      "id": "ex4",
+      "sample_id": "study_area_02_r04c02_t0012",
+      "why_selected": "routine (study_area_02)",
+      "area_id": "study_area_02",
+      "area_name": "flevoland_agri_nl",
+      "landscape": "agriculture (polder farmland, frequently cloudy)",
+      "target_date": "2023-03-03",
+      "target_scene_id": "S2A_MSIL2A_20230303T103931_R008_T31UFU_20240818T160847",
+      "patch": {
+        "row": 512,
+        "col": 256,
+        "size": 128
+      },
+      "context": [
+        {
+          "date": "2023-03-01",
+          "scene_id": "S2B_MSIL2A_20230301T104859_R051_T31UFU_20240824T133550",
+          "days_from_target": -2.0,
+          "clear_fraction": 0.991,
+          "img": "ex4_ctx0"
+        },
+        {
+          "date": "2023-02-26",
+          "scene_id": "S2B_MSIL2A_20230226T103919_R008_T31UFU_20230227T193350",
+          "days_from_target": -5.0,
+          "clear_fraction": 0.977,
+          "img": "ex4_ctx1"
+        },
+        {
+          "date": "2023-03-18",
+          "scene_id": "S2B_MSIL2A_20230318T103659_R008_T31UFU_20230318T182042",
+          "days_from_target": 15.0,
+          "clear_fraction": 0.846,
+          "img": "ex4_ctx2"
+        },
+        {
+          "date": "2023-02-14",
+          "scene_id": "S2A_MSIL2A_20230214T105141_R051_T31UFU_20240815T232641",
+          "days_from_target": -17.0,
+          "clear_fraction": 1.0,
+          "img": "ex4_ctx3"
+        },
+        {
+          "date": "2023-03-23",
+          "scene_id": "S2A_MSIL2A_20230323T103711_R008_T31UFU_20230323T193418",
+          "days_from_target": 20.0,
+          "clear_fraction": 0.321,
+          "img": "ex4_ctx4"
+        },
+        {
+          "date": "2023-02-06",
+          "scene_id": "S2B_MSIL2A_20230206T104129_R008_T31UFU_20240815T032542",
+          "days_from_target": -25.0,
+          "clear_fraction": 0.97,
+          "img": "ex4_ctx5"
+        }
+      ],
+      "n_context_total": 90,
+      "valid_fraction": 0.974365234375,
+      "metrics": {
+        "linear": {
+          "mae": 0.008733343333005905,
+          "rmse": 0.015036371941754466,
+          "psnr": 28.498338627711387,
+          "mae_B02": 0.006400960497558117,
+          "mae_B03": 0.008151240646839142,
+          "mae_B04": 0.006888565607368946,
+          "mae_B08": 0.013492610305547714,
+          "ssim": 0.9179009824828038
+        },
+        "regression": {
+          "mae": 0.01074981689453125,
+          "rmse": 0.015667101457936785,
+          "psnr": 28.141426709264685,
+          "mae_B02": 0.009151140227913857,
+          "mae_B03": 0.008519531227648258,
+          "mae_B04": 0.00947302021086216,
+          "mae_B08": 0.01585557870566845,
+          "ssim": 0.8904040905123127
+        },
+        "diffusion_mean": {
+          "mae": 0.010609508492052555,
+          "rmse": 0.01600626517166041,
+          "psnr": 27.95539967731857,
+          "mae_B02": 0.008253800682723522,
+          "mae_B03": 0.008273669518530369,
+          "mae_B04": 0.009326511062681675,
+          "mae_B08": 0.01658405363559723,
+          "ssim": 0.8838826978743853
+        },
+        "diffusion_sample": {
+          "mae": 0.012623949907720089,
+          "rmse": 0.01888125481116951,
+          "psnr": 26.520582760943306,
+          "mae_B02": 0.009982696734368801,
+          "mae_B03": 0.00982593186199665,
+          "mae_B04": 0.010831776075065136,
+          "mae_B08": 0.01985539309680462,
+          "ssim": 0.8426402904485217
+        }
+      },
+      "ensemble_spread_mean": 0.006735061760991812,
+      "timing_seconds": {
+        "diffusion_ensemble": 0.934675931930542,
+        "ensemble_members": 6,
+        "diffusion_single_sample": 0.21097493171691895,
+        "regression_only": 0.00863194465637207,
+        "ddim_steps": 25,
+        "device": "mps"
+      }
+    },
+    {
+      "id": "ex5",
+      "sample_id": "study_area_02_r03c04_t0157",
+      "why_selected": "challenging: largest gap to nearest context (27.0 days)",
+      "area_id": "study_area_02",
+      "area_name": "flevoland_agri_nl",
+      "landscape": "agriculture (polder farmland, frequently cloudy)",
+      "target_date": "2024-12-27",
+      "target_scene_id": "S2B_MSIL2A_20241227T104349_R008_T31UFU_20241227T125507",
+      "patch": {
+        "row": 384,
+        "col": 512,
+        "size": 128
+      },
+      "context": [
+        {
+          "date": "2024-11-30",
+          "scene_id": "S2B_MSIL2A_20241130T105329_R051_T31UFU_20241130T114842",
+          "days_from_target": -27.0,
+          "clear_fraction": 1.0,
+          "img": "ex5_ctx0"
+        },
+        {
+          "date": "2024-11-17",
+          "scene_id": "S2B_MSIL2A_20241117T104229_R008_T31UFU_20241117T120118",
+          "days_from_target": -40.0,
+          "clear_fraction": 0.976,
+          "img": "ex5_ctx1"
+        },
+        {
+          "date": "2024-11-12",
+          "scene_id": "S2A_MSIL2A_20241112T104301_R008_T31UFU_20241112T145050",
+          "days_from_target": -45.0,
+          "clear_fraction": 1.0,
+          "img": "ex5_ctx2"
+        },
+        {
+          "date": "2024-11-05",
+          "scene_id": "S2A_MSIL2A_20241105T105231_R051_T31UFU_20241105T150152",
+          "days_from_target": -52.0,
+          "clear_fraction": 1.0,
+          "img": "ex5_ctx3"
+        },
+        {
+          "date": "2024-11-02",
+          "scene_id": "S2A_MSIL2A_20241102T104211_R008_T31UFU_20241102T151350",
+          "days_from_target": -55.0,
+          "clear_fraction": 0.706,
+          "img": "ex5_ctx4"
+        },
+        {
+          "date": "2024-10-26",
+          "scene_id": "S2A_MSIL2A_20241026T105131_R051_T31UFU_20241026T150453",
+          "days_from_target": -62.0,
+          "clear_fraction": 1.0,
+          "img": "ex5_ctx5"
+        }
+      ],
+      "n_context_total": 76,
+      "valid_fraction": 0.99755859375,
+      "metrics": {
+        "linear": {
+          "mae": 0.023197447881102562,
+          "rmse": 0.03038507209632346,
+          "psnr": 22.387994403382393,
+          "mae_B02": 0.03777610510587692,
+          "mae_B03": 0.022124698385596275,
+          "mae_B04": 0.012433896772563457,
+          "mae_B08": 0.020455095916986465,
+          "ssim": 0.7785477432760713
+        },
+        "regression": {
+          "mae": 0.020257607102394104,
+          "rmse": 0.027381311316297438,
+          "psnr": 23.292114965358838,
+          "mae_B02": 0.03325489163398743,
+          "mae_B03": 0.01828264631330967,
+          "mae_B04": 0.010380188934504986,
+          "mae_B08": 0.01911270059645176,
+          "ssim": 0.8022972700687456
+        },
+        "diffusion_mean": {
+          "mae": 0.019852617755532265,
+          "rmse": 0.026898676619268758,
+          "psnr": 23.446581550739317,
+          "mae_B02": 0.03252386674284935,
+          "mae_B03": 0.016964692622423172,
+          "mae_B04": 0.010277645662426949,
+          "mae_B08": 0.01964426599442959,
+          "ssim": 0.8013812763503985
+        },
+        "diffusion_sample": {
+          "mae": 0.021329497918486595,
+          "rmse": 0.028422041401263264,
+          "psnr": 22.968094471926225,
+          "mae_B02": 0.03241417929530144,
+          "mae_B03": 0.016922079026699066,
+          "mae_B04": 0.012490169145166874,
+          "mae_B08": 0.023491570726037025,
+          "ssim": 0.7469871107138386
+        }
+      },
+      "ensemble_spread_mean": 0.00966709479689598,
+      "timing_seconds": {
+        "diffusion_ensemble": 0.9406888484954834,
+        "ensemble_members": 6,
+        "diffusion_single_sample": 0.22823786735534668,
+        "regression_only": 0.0073931217193603516,
+        "ddim_steps": 25,
+        "device": "mps"
+      }
+    }
+  ]
+}

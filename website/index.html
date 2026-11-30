@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpatioTempDiff v2 — Sentinel-2 temporal reconstruction</title>
+<style>
+:root{
+  --bg:#f6f7f9; --card:#ffffff; --ink:#15181d; --muted:#5a6270; --line:#dfe3ea; --accent:#2f5d9e; --good:#1f7a4d; --warn:#9a5b00; --bad:#a32d2d;
+  --chip:#eef1f6; --shadow:0 1px 2px rgba(20,30,50,.06);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){--bg:#0f1318; --card:#171c23; --ink:#e8ecf2; --muted:#9aa5b5; --line:#2a323d; --accent:#7fa8e0; --good:#5bc08a; --warn:#e0a64a; --bad:#e07a7a; --chip:#222a35; --shadow:none}
+}
+:root[data-theme="dark"]{--bg:#0f1318; --card:#171c23; --ink:#e8ecf2; --muted:#9aa5b5; --line:#2a323d; --accent:#7fa8e0; --good:#5bc08a; --warn:#e0a64a; --bad:#e07a7a; --chip:#222a35; --shadow:none}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:1180px;margin:0 auto;padding:0 16px 64px}
+header{padding:28px 0 8px}
+h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em}
+h2{font-size:19px;margin:34px 0 10px}
+h3{font-size:15px;margin:0 0 6px}
+p{margin:0 0 10px}
+.sub{color:var(--muted);max-width:820px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow)}
+.verdict{border-left:5px solid var(--warn);}
+.verdict.good{border-left-color:var(--good)} .verdict.bad{border-left-color:var(--bad)}
+.verdict b.big{font-size:17px}
+.grid{display:grid;gap:12px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
+.tab,.tog button{border:1px solid var(--line);background:var(--chip);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+.tab[aria-selected="true"],.tog button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tab:focus-visible,.tog button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tog{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.tog span{color:var(--muted);font-size:13px}
+.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.panels{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.panels.four{grid-template-columns:repeat(4,1fr)}
+figure{margin:0}
+figure img{width:100%;height:auto;display:block;border-radius:6px;image-rendering:pixelated;background:#222;border:1px solid var(--line)}
+figcaption{font-size:12px;color:var(--muted);margin-top:4px;line-height:1.35}
+figcaption b{color:var(--ink);font-weight:600}
+.ref img{outline:2px dashed var(--muted);outline-offset:-2px}
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;background:var(--chip);color:var(--muted);margin-left:4px}
+.tag.model{background:var(--accent);color:#fff}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600}
+.scroll{overflow-x:auto}
+.best{font-weight:700}
+.meta{font-size:12px;color:var(--muted)}
+.dl a{display:inline-block;margin-right:12px;font-size:13px;color:var(--accent)}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px;word-break:break-all}
+pre{background:var(--chip);padding:12px;border-radius:8px;overflow-x:auto;font-size:12px}
+img.fig{width:100%;max-width:880px;border-radius:8px;border:1px solid var(--line)}
+.warnbox{background:var(--chip);border-radius:8px;padding:10px 12px;font-size:13px;color:var(--muted)}
+@media (max-width:820px){
+  .panels,.panels.four{grid-template-columns:repeat(2,1fr)} .strip{grid-template-columns:repeat(3,1fr)} h1{font-size:22px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>SpatioTempDiff v2</h1>
+  <p class="sub">Reconstructing a Sentinel-2 observation (4 bands, 10 m, 128×128 px) on a query date from <i>other</i> dates of the same place.
+  All images and numbers below come from the trained checkpoints and the registered held-out evaluation — nothing is mocked.</p>
+</header>
+
+<section id="verdict" class="card verdict" aria-live="polite"></section>
+
+<h2>Genuine model outputs (held-out test areas)</h2>
+<p class="sub">Five test-set examples chosen by a fixed rule written before any prediction was inspected. The reference image is the real
+observation on the query date; it is <b>never</b> given to the model. Examples are <b>not</b> filtered for success: in several of them the linear baseline is closer to the reference than the model.</p>
+<p class="meta" id="selrule"></p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="card" id="example"></div>
+
+<h2>Held-out test results</h2>
+<div class="card scroll" id="results"></div>
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr));margin-top:12px">
+  <div class="card scroll" id="strata"></div>
+  <div class="card scroll" id="calib"></div>
+</div>
+<div class="card" style="margin-top:12px"><img class="fig" src="assets/test_mae_by_area.png" alt="Test MAE by study area and method"></div>
+
+<h2>Training</h2>
+<div class="card"><img class="fig" src="assets/training_curves.png" alt="Training loss and validation MAE curves"><p class="meta" id="trainmeta"></p></div>
+
+<h2>What was adapted from DiffusionSat — and what was not</h2>
+<div class="card" id="methods"></div>
+
+<h2>Limitations</h2>
+<div class="card" id="limits"></div>
+
+<h2>Reproduce</h2>
+<div class="card"><pre id="cmds"></pre></div>
+</div>
+
+<script>
+window.DATA = {"summary": {"n_samples": 2756, "n_clusters": 154, "methods": {"linear": {"mae": 0.015589890661460168, "rmse": 0.0272825631238159, "psnr": 27.1294396904478, "ssim": 0.8420250581006848, "mae_by_band": {"B02": 0.01656006032785844, "B03": 0.015021407210754017, "B04": 0.014297500911678345, "B08": 0.01648059404665146}}, "persistence": {"mae": 0.017659674655973536, "rmse": 0.03057410754030664, "psnr": 26.11367911497017, "ssim": 0.8125218323476212, "mae_by_band": {"B02": 0.018689568484835977, "B03": 0.017095028508859397, "B04": 0.016289070907220548, "B08": 0.018565030668128698}}, "regression": {"mae": 0.017545548201429135, "rmse": 0.024728186948610717, "psnr": 26.028529898473238, "ssim": 0.8316107710186591, "mae_by_band": {"B02": 0.01732619359740563, "B03": 0.016787333042071577, "B04": 0.01688463806422395, "B08": 0.01918402817010736}}, "diffusion_single": {"mae": 0.019421785066569296, "rmse": 0.026652299581333062, "psnr": 24.715958673991704, "ssim": 0.758525609520446, "mae_by_band": {"B02": 0.01854926928068837, "B03": 0.01828740020579941, "B04": 0.01879927328130817, "B08": 0.02205119747989534}}, "diffusion_mean": {"mae": 0.01761850852523329, "rmse": 0.024615120496968384, "psnr": 25.880688795579367, "ssim": 0.8252065291302918, "mae_by_band": {"B02": 0.017224028706212674, "B03": 0.016742531800793325, "B04": 0.016945367119902223, "B08": 0.019562106387853943}}}, "paired_vs_linear": {"persistence": {"mae_reduction": -0.002069783994513368, "ci95": [-0.003216677358580213, -0.0009272346743639551], "relative_reduction": -0.13276449716418404, "win_rate": 0.25435413642960814, "improved_by_registered_rule": false}, "regression": {"mae_reduction": -0.0019556575399689666, "ci95": [-0.0032308684742592985, -0.0006303907432183699], "relative_reduction": -0.12544395483180362, "win_rate": 0.41001451378809867, "improved_by_registered_rule": false}, "diffusion_single": {"mae_reduction": -0.003831894405109129, "ci95": [-0.005037124340980612, -0.002536237952599265], "relative_reduction": -0.24579353943655108, "win_rate": 0.21988388969521044, "improved_by_registered_rule": false}, "diffusion_mean": {"mae_reduction": -0.002028617863773121, "ci95": [-0.0032901326521655996, -0.0007018261788257303], "relative_reduction": -0.1301239314518142, "win_rate": 0.37844702467343977, "improved_by_registered_rule": false}}, "calibration": {"crps_mean": 0.013623864961050029, "coverage_90_gaussian": 0.5360661393889466, "mean_spread": 0.009831142721796362, "mean_abs_error_ensemble_mean": 0.01761850852523329, "spread_over_error": 0.558000849374745}, "strata": {"area": {"study_area_01": {"n": 1813, "linear": 0.014653907400713612, "persistence": 0.017636799199328902, "regression": 0.016007164837633273, "diffusion_single": 0.018592640802765577, "diffusion_mean": 0.016414650748506954, "persistence_reduction_ci95": [-0.002982891798615291, -0.004483544660729981, -0.0016432064047509952], "regression_reduction_ci95": [-0.0013532574369196594, -0.002958223943991466, 0.0002966315126800499], "diffusion_single_reduction_ci95": [-0.0039387334020519645, -0.005462078002338351, -0.002343193919280637], "diffusion_mean_reduction_ci95": [-0.0017607433477933407, -0.0033663651627070432, -0.00011457346808161392]}, "study_area_02": {"n": 943, "linear": 0.017389400366373747, "persistence": 0.01770365472267207, "regression": 0.02050322480647887, "diffusion_single": 0.021015887452864253, "diffusion_mean": 0.019933030422587317, "persistence_reduction_ci95": [-0.00031425435629832307, -0.0018232342958366548, 0.0016817686356294546], "regression_reduction_ci95": [-0.003113824440105122, -0.005013212324557027, -0.0010912393567622887], "diffusion_single_reduction_ci95": [-0.0036264870864905078, -0.0055019983327939965, -0.0016446615682648082], "diffusion_mean_reduction_ci95": [-0.002543630056213568, -0.004451040567293641, -0.0005230027418007111]}}, "gap_days": {"5-15": {"n": 330, "linear": 0.01983360468240624, "persistence": 0.02521244961429726, "regression": 0.017906939953734928, "diffusion_single": 0.01934991339080487, "diffusion_mean": 0.01774994682831069, "persistence_reduction_ci95": [-0.005378844931891019, -0.010731148116508204, -0.0014432178211250006], "regression_reduction_ci95": [0.0019266647286713123, -0.0015017824012837154, 0.006916643389679312], "diffusion_single_reduction_ci95": [0.0004836912916013689, -0.003030831561344508, 0.005448158257033666], "diffusion_mean_reduction_ci95": [0.002083657854095553, -0.001392123996095095, 0.007139158048779082]}, "<=5": {"n": 2404, "linear": 0.014969198873689624, "persistence": 0.016577922599864722, "regression": 0.017496806615304988, "diffusion_single": 0.01943755368783469, "diffusion_mean": 0.017604289884979647, "persistence_reduction_ci95": [-0.0016087237261750962, -0.0026823034031905244, -0.0004494595800212157], "regression_reduction_ci95": [-0.0025276077416153645, -0.0038732880501036004, -0.0012318473658269149], "diffusion_single_reduction_ci95": [-0.004468354814145063, -0.005738897478242292, -0.0032109949849161005], "diffusion_mean_reduction_ci95": [-0.0026350910112900214, -0.0039715792562968625, -0.0013369333087102301]}, ">15": {"n": 22, "linear": 0.01975886479274116, "persistence": 0.022574047685008158, "regression": 0.017450797964226116, "diffusion_single": 0.018776779952035708, "diffusion_mean": 0.017200643577697603, "persistence_reduction_ci95": [-0.0028151828922669997, -0.005979873659089207, -0.0004778301032880942], "regression_reduction_ci95": [0.002308066828515042, -0.0021811121609061957, 0.0038114930503070354], "diffusion_single_reduction_ci95": [0.0009820848407054489, -0.0027105837769340717, 0.002569422125816345], "diffusion_mean_reduction_ci95": [0.0025582212150435557, -0.0014248855877667665, 0.003960549279495522]}}, "season": {"DJF": {"n": 662, "linear": 0.01863415371781367, "persistence": 0.022470661619955284, "regression": 0.0181266667758849, "diffusion_single": 0.02017487543480319, "diffusion_mean": 0.01832342562350104, "persistence_reduction_ci95": [-0.0038365079021416156, -0.007387095133543307, -0.0007848033171599621], "regression_reduction_ci95": [0.0005074869419287699, -0.0029458960815295578, 0.00421856802851047], "diffusion_single_reduction_ci95": [-0.0015407217169895182, -0.004799938574964275, 0.002081639634516065], "diffusion_mean_reduction_ci95": [0.00031072809431262967, -0.003123769601039801, 0.004055108454563282]}, "JJA": {"n": 532, "linear": 0.01528113547456976, "persistence": 0.015864960900928014, "regression": 0.020077054310043838, "diffusion_single": 0.0213810130743716, "diffusion_mean": 0.01988553162664175, "persistence_reduction_ci95": [-0.0005838254263582534, -0.002071565043383276, 0.0012467617099148718], "regression_reduction_ci95": [-0.00479591883547408, -0.007516620675202853, -0.0019138175166772031], "diffusion_single_reduction_ci95": [-0.00609987759980184, -0.008708476022415848, -0.0034246271368795684], "diffusion_mean_reduction_ci95": [-0.004604396152071991, -0.007266496523443932, -0.0018033518094477182]}, "MAM": {"n": 828, "linear": 0.01366317817988549, "persistence": 0.013786968015863196, "regression": 0.015451803894551553, "diffusion_single": 0.017817888525877023, "diffusion_mean": 0.01566496626575194, "persistence_reduction_ci95": [-0.00012378983597770548, -0.0014073823002175299, 0.0018017789053162525], "regression_reduction_ci95": [-0.0017886257146660616, -0.0034736914406181866, 0.00018681997888667022], "diffusion_single_reduction_ci95": [-0.004154710345991532, -0.005801389247317918, -0.0021461460407074815], "diffusion_mean_reduction_ci95": [-0.0020017880858664494, -0.003698088971820724, 2.739678169935043e-05]}, "SON": {"n": 734, "linear": 0.015241489504598468, "persistence": 0.018990077170332745, "regression": 0.017548488991649704, "diffusion_single": 0.01913182758941881, "diffusion_mean": 0.017543333568622938, "persistence_reduction_ci95": [-0.0037485876657342796, -0.0054982836454486655, -0.002290642931055466], "regression_reduction_ci95": [-0.002306999487051238, -0.004225332348922303, -0.00034681266451430144], "diffusion_single_reduction_ci95": [-0.003890338084820343, -0.005764992229884538, -0.001950306447883519], "diffusion_mean_reduction_ci95": [-0.0023018440640244723, -0.0042899631397171475, -0.00025974903599970965]}}}, "meta": {"split": "test", "n": 2756, "members": 6, "ddim_steps": 25, "seed": 2024, "device": "mps", "inference_seconds": {"diffusion_total": 3234.006532430649, "regression_only": 0.0, "regression_batches_timed": 0}, "wall_seconds": 3289.689877986908, "checkpoints": {"diffusion": {"path": "runs/dif_v2_s2/best.pt", "step": 5000, "val_mae": 0.016568053513765335}}, "psnr_peak_reflectance": 0.4}}, "examples": {"selection_rule": "(fixed before any prediction is looked at; metadata only, never uses model output or target error):\n  * rank every TEST sample by sha256(\"stdiff-web-v1|\" + sample_id)\n  * routine examples: the 2 best-ranked samples of each test study area  (4 examples)\n  * challenging example: the test sample with the LARGEST gap between the target date and its nearest usable\n    context date (ties broken by rank), i.e. the hardest temporal-extrapolation case.", "checkpoint": {"path": "runs/dif_v2_s2/best.pt", "step": 5000, "val_mae": 0.016568053513765335}, "base_checkpoint": {"path": "runs/reg_v2_s1b/best.pt", "step": 3500, "val_mae": 0.017069337889552116}, "checkpoint_sha256": "57159f937ebd1c0d9e118593bfdee42e547528fe46366a1fc4b19280543f8829", "display": {"rgb": "B04,B03,B02 linear stretch reflectance 0-0.30", "false_colour": "B08,B04,B03 stretch 0-0.50", "error_map": "mean abs error over bands, 0-0.06", "uncertainty": "ensemble std, 0-0.03", "upscale": "3x nearest neighbour"}, "members": 6, "ddim_steps": 25, "seed": 2024, "examples": [{"id": "ex1", "sample_id": "study_area_01_r01c04_t0014", "why_selected": "routine (study_area_01)", "area_id": "study_area_01", "area_name": "punjab_agri_in", "landscape": "agriculture (irrigated wheat/rice, subtropical)", "target_date": "2023-03-23", "target_scene_id": "S2A_MSIL2A_20230323T053641_R005_T43REQ_20240830T011242", "patch": {"row": 128, "col": 512, "size": 128}, "context": [{"date": "2023-03-13", "scene_id": "S2A_MSIL2A_20230313T053641_R005_T43REQ_20240819T120009", "days_from_target": -10.0, "clear_fraction": 1.0, "img": "ex1_ctx0"}, {"date": "2023-04-02", "scene_id": "S2A_MSIL2A_20230402T053641_R005_T43REQ_20240828T234114", "days_from_target": 10.0, "clear_fraction": 0.988, "img": "ex1_ctx1"}, {"date": "2023-04-07", "scene_id": "S2B_MSIL2A_20230407T053649_R005_T43REQ_20240828T054157", "days_from_target": 15.0, "clear_fraction": 1.0, "img": "ex1_ctx2"}, {"date": "2023-03-03", "scene_id": "S2A_MSIL2A_20230303T053731_R005_T43REQ_20240818T145301", "days_from_target": -20.0, "clear_fraction": 1.0, "img": "ex1_ctx3"}, {"date": "2023-04-12", "scene_id": "S2A_MSIL2A_20230412T053641_R005_T43REQ_20230412T152026", "days_from_target": 20.0, "clear_fraction": 1.0, "img": "ex1_ctx4"}, {"date": "2023-04-17", "scene_id": "S2B_MSIL2A_20230417T053649_R005_T43REQ_20240902T162802", "days_from_target": 25.0, "clear_fraction": 1.0, "img": "ex1_ctx5"}], "n_context_total": 89, "valid_fraction": 1.0, "metrics": {"linear": {"mae": 0.017539914697408676, "rmse": 0.019733369592311496, "psnr": 26.13717482663633, "mae_B02": 0.020578991621732712, "mae_B03": 0.018347937613725662, "mae_B04": 0.01472749374806881, "mae_B08": 0.01650523580610752, "ssim": 0.9244154072998634}, "regression": {"mae": 0.014220152050256729, "rmse": 0.017354518185744662, "psnr": 27.252948609801088, "mae_B02": 0.019428201019763947, "mae_B03": 0.013592476956546307, "mae_B04": 0.011010410264134407, "mae_B08": 0.012849518097937107, "ssim": 0.9148234842568876}, "diffusion_mean": {"mae": 0.014883238822221756, "rmse": 0.018213177715779655, "psnr": 26.833485321392466, "mae_B02": 0.019901379942893982, "mae_B03": 0.013656175695359707, "mae_B04": 0.011347929015755653, "mae_B08": 0.014627473428845406, "ssim": 0.8967296389987539}, "diffusion_sample": {"mae": 0.017022470012307167, "rmse": 0.021137318441459604, "psnr": 25.540202021384385, "mae_B02": 0.020847290754318237, "mae_B03": 0.015332777053117752, "mae_B04": 0.014160802587866783, "mae_B08": 0.017749007791280746, "ssim": 0.8211832844430229}}, "ensemble_spread_mean": 0.010499188676476479, "timing_seconds": {"diffusion_ensemble": 1.0030040740966797, "ensemble_members": 6, "diffusion_single_sample": 0.23263788223266602, "regression_only": 0.007483243942260742, "ddim_steps": 25, "device": "mps"}}, {"id": "ex2", "sample_id": "study_area_01_r03c01_t0040", "why_selected": "routine (study_area_01)", "area_id": "study_area_01", "area_name": "punjab_agri_in", "landscape": "agriculture (irrigated wheat/rice, subtropical)", "target_date": "2023-08-30", "target_scene_id": "S2A_MSIL2A_20230830T053651_R005_T43REQ_20230830T131638", "patch": {"row": 384, "col": 128, "size": 128}, "context": [{"date": "2023-09-04", "scene_id": "S2B_MSIL2A_20230904T053649_R005_T43REQ_20241103T223544", "days_from_target": 5.0, "clear_fraction": 1.0, "img": "ex2_ctx0"}, {"date": "2023-09-09", "scene_id": "S2A_MSIL2A_20230909T053651_R005_T43REQ_20241027T160649", "days_from_target": 10.0, "clear_fraction": 1.0, "img": "ex2_ctx1"}, {"date": "2023-08-05", "scene_id": "S2B_MSIL2A_20230805T053649_R005_T43REQ_20241026T063315", "days_from_target": -25.0, "clear_fraction": 0.786, "img": "ex2_ctx2"}, {"date": "2023-09-29", "scene_id": "S2A_MSIL2A_20230929T053641_R005_T43REQ_20241106T060150", "days_from_target": 30.0, "clear_fraction": 1.0, "img": "ex2_ctx3"}, {"date": "2023-10-04", "scene_id": "S2B_MSIL2A_20231004T053649_R005_T43REQ_20241109T020111", "days_from_target": 35.0, "clear_fraction": 0.995, "img": "ex2_ctx4"}, {"date": "2023-07-21", "scene_id": "S2A_MSIL2A_20230721T053651_R005_T43REQ_20241014T193742", "days_from_target": -40.0, "clear_fraction": 0.709, "img": "ex2_ctx5"}], "n_context_total": 90, "valid_fraction": 0.999755859375, "metrics": {"linear": {"mae": 0.013666616752743721, "rmse": 0.01748595061869884, "psnr": 27.187414874914598, "mae_B02": 0.012891125865280628, "mae_B03": 0.012042737565934658, "mae_B04": 0.013242132030427456, "mae_B08": 0.016490468755364418, "ssim": 0.8913782294892182}, "regression": {"mae": 0.016536755487322807, "rmse": 0.020256686873881283, "psnr": 25.90983152932548, "mae_B02": 0.015063944272696972, "mae_B03": 0.015289914794266224, "mae_B04": 0.017019491642713547, "mae_B08": 0.018773673102259636, "ssim": 0.8875151806528756}, "diffusion_mean": {"mae": 0.015883637592196465, "rmse": 0.0197951996159935, "psnr": 26.110002115315247, "mae_B02": 0.01454728189855814, "mae_B03": 0.01491633802652359, "mae_B04": 0.016138659790158272, "mae_B08": 0.017932269722223282, "ssim": 0.8795204878429557}, "diffusion_sample": {"mae": 0.01734398677945137, "rmse": 0.021972944999492972, "psnr": 25.203434453907633, "mae_B02": 0.015264155343174934, "mae_B03": 0.01601218432188034, "mae_B04": 0.017902472987771034, "mae_B08": 0.02019713632762432, "ssim": 0.8429893267557957}}, "ensemble_spread_mean": 0.01017080619931221, "timing_seconds": {"diffusion_ensemble": 0.9385819435119629, "ensemble_members": 6, "diffusion_single_sample": 0.21265792846679688, "regression_only": 0.009722709655761719, "ddim_steps": 25, "device": "mps"}}, {"id": "ex3", "sample_id": "study_area_02_r04c00_t0057", "why_selected": "routine (study_area_02)", "area_id": "study_area_02", "area_name": "flevoland_agri_nl", "landscape": "agriculture (polder farmland, frequently cloudy)", "target_date": "2023-08-20", "target_scene_id": "S2A_MSIL2A_20230820T103631_R008_T31UFU_20241023T045441", "patch": {"row": 512, "col": 0, "size": 128}, "context": [{"date": "2023-08-18", "scene_id": "S2B_MSIL2A_20230818T104629_R051_T31UFU_20241024T233252", "days_from_target": -2.0, "clear_fraction": 1.0, "img": "ex3_ctx0"}, {"date": "2023-08-23", "scene_id": "S2A_MSIL2A_20230823T104631_R051_T31UFU_20241025T201737", "days_from_target": 3.0, "clear_fraction": 0.077, "img": "ex3_ctx1"}, {"date": "2023-09-07", "scene_id": "S2B_MSIL2A_20230907T104629_R051_T31UFU_20241026T083843", "days_from_target": 18.0, "clear_fraction": 1.0, "img": "ex3_ctx2"}, {"date": "2023-09-09", "scene_id": "S2A_MSIL2A_20230909T103631_R008_T31UFU_20241105T003939", "days_from_target": 20.0, "clear_fraction": 1.0, "img": "ex3_ctx3"}, {"date": "2023-09-14", "scene_id": "S2B_MSIL2A_20230914T103639_R008_T31UFU_20241024T203501", "days_from_target": 25.0, "clear_fraction": 0.547, "img": "ex3_ctx4"}, {"date": "2023-07-21", "scene_id": "S2A_MSIL2A_20230721T103631_R008_T31UFU_20241016T143440", "days_from_target": -30.0, "clear_fraction": 0.276, "img": "ex3_ctx5"}], "n_context_total": 73, "valid_fraction": 0.999755859375, "metrics": {"linear": {"mae": 0.011428953148424625, "rmse": 0.015588975426709685, "psnr": 28.184848377366777, "mae_B02": 0.011719519272446632, "mae_B03": 0.00806237943470478, "mae_B04": 0.008648249320685863, "mae_B08": 0.01728566363453865, "ssim": 0.9127631503888409}, "regression": {"mae": 0.01227194257080555, "rmse": 0.015975983117774015, "psnr": 27.97184796790105, "mae_B02": 0.016020704060792923, "mae_B03": 0.00915782991796732, "mae_B04": 0.00868039671331644, "mae_B08": 0.01522884052246809, "ssim": 0.9111433956047255}, "diffusion_mean": {"mae": 0.012795774266123772, "rmse": 0.016456507619293452, "psnr": 27.714446322760374, "mae_B02": 0.01708247698843479, "mae_B03": 0.00950608216226101, "mae_B04": 0.009075251407921314, "mae_B08": 0.015519289299845695, "ssim": 0.9061377192318072}, "diffusion_sample": {"mae": 0.014880961738526821, "rmse": 0.019566179126212183, "psnr": 26.21107932404147, "mae_B02": 0.0166943296790123, "mae_B03": 0.01091339997947216, "mae_B04": 0.011499962769448757, "mae_B08": 0.020416153594851494, "ssim": 0.8621054988279859}}, "ensemble_spread_mean": 0.010476243682205677, "timing_seconds": {"diffusion_ensemble": 0.9263150691986084, "ensemble_members": 6, "diffusion_single_sample": 0.21413683891296387, "regression_only": 0.00810384750366211, "ddim_steps": 25, "device": "mps"}}, {"id": "ex4", "sample_id": "study_area_02_r04c02_t0012", "why_selected": "routine (study_area_02)", "area_id": "study_area_02", "area_name": "flevoland_agri_nl", "landscape": "agriculture (polder farmland, frequently cloudy)", "target_date": "2023-03-03", "target_scene_id": "S2A_MSIL2A_20230303T103931_R008_T31UFU_20240818T160847", "patch": {"row": 512, "col": 256, "size": 128}, "context": [{"date": "2023-03-01", "scene_id": "S2B_MSIL2A_20230301T104859_R051_T31UFU_20240824T133550", "days_from_target": -2.0, "clear_fraction": 0.991, "img": "ex4_ctx0"}, {"date": "2023-02-26", "scene_id": "S2B_MSIL2A_20230226T103919_R008_T31UFU_20230227T193350", "days_from_target": -5.0, "clear_fraction": 0.977, "img": "ex4_ctx1"}, {"date": "2023-03-18", "scene_id": "S2B_MSIL2A_20230318T103659_R008_T31UFU_20230318T182042", "days_from_target": 15.0, "clear_fraction": 0.846, "img": "ex4_ctx2"}, {"date": "2023-02-14", "scene_id": "S2A_MSIL2A_20230214T105141_R051_T31UFU_20240815T232641", "days_from_target": -17.0, "clear_fraction": 1.0, "img": "ex4_ctx3"}, {"date": "2023-03-23", "scene_id": "S2A_MSIL2A_20230323T103711_R008_T31UFU_20230323T193418", "days_from_target": 20.0, "clear_fraction": 0.321, "img": "ex4_ctx4"}, {"date": "2023-02-06", "scene_id": "S2B_MSIL2A_20230206T104129_R008_T31UFU_20240815T032542", "days_from_target": -25.0, "clear_fraction": 0.97, "img": "ex4_ctx5"}], "n_context_total": 90, "valid_fraction": 0.974365234375, "metrics": {"linear": {"mae": 0.008733343333005905, "rmse": 0.015036371941754466, "psnr": 28.498338627711387, "mae_B02": 0.006400960497558117, "mae_B03": 0.008151240646839142, "mae_B04": 0.006888565607368946, "mae_B08": 0.013492610305547714, "ssim": 0.9179009824828038}, "regression": {"mae": 0.01074981689453125, "rmse": 0.015667101457936785, "psnr": 28.141426709264685, "mae_B02": 0.009151140227913857, "mae_B03": 0.008519531227648258, "mae_B04": 0.00947302021086216, "mae_B08": 0.01585557870566845, "ssim": 0.8904040905123127}, "diffusion_mean": {"mae": 0.010609508492052555, "rmse": 0.01600626517166041, "psnr": 27.95539967731857, "mae_B02": 0.008253800682723522, "mae_B03": 0.008273669518530369, "mae_B04": 0.009326511062681675, "mae_B08": 0.01658405363559723, "ssim": 0.8838826978743853}, "diffusion_sample": {"mae": 0.012623949907720089, "rmse": 0.01888125481116951, "psnr": 26.520582760943306, "mae_B02": 0.009982696734368801, "mae_B03": 0.00982593186199665, "mae_B04": 0.010831776075065136, "mae_B08": 0.01985539309680462, "ssim": 0.8426402904485217}}, "ensemble_spread_mean": 0.006735061760991812, "timing_seconds": {"diffusion_ensemble": 0.934675931930542, "ensemble_members": 6, "diffusion_single_sample": 0.21097493171691895, "regression_only": 0.00863194465637207, "ddim_steps": 25, "device": "mps"}}, {"id": "ex5", "sample_id": "study_area_02_r03c04_t0157", "why_selected": "challenging: largest gap to nearest context (27.0 days)", "area_id": "study_area_02", "area_name": "flevoland_agri_nl", "landscape": "agriculture (polder farmland, frequently cloudy)", "target_date": "2024-12-27", "target_scene_id": "S2B_MSIL2A_20241227T104349_R008_T31UFU_20241227T125507", "patch": {"row": 384, "col": 512, "size": 128}, "context": [{"date": "2024-11-30", "scene_id": "S2B_MSIL2A_20241130T105329_R051_T31UFU_20241130T114842", "days_from_target": -27.0, "clear_fraction": 1.0, "img": "ex5_ctx0"}, {"date": "2024-11-17", "scene_id": "S2B_MSIL2A_20241117T104229_R008_T31UFU_20241117T120118", "days_from_target": -40.0, "clear_fraction": 0.976, "img": "ex5_ctx1"}, {"date": "2024-11-12", "scene_id": "S2A_MSIL2A_20241112T104301_R008_T31UFU_20241112T145050", "days_from_target": -45.0, "clear_fraction": 1.0, "img": "ex5_ctx2"}, {"date": "2024-11-05", "scene_id": "S2A_MSIL2A_20241105T105231_R051_T31UFU_20241105T150152", "days_from_target": -52.0, "clear_fraction": 1.0, "img": "ex5_ctx3"}, {"date": "2024-11-02", "scene_id": "S2A_MSIL2A_20241102T104211_R008_T31UFU_20241102T151350", "days_from_target": -55.0, "clear_fraction": 0.706, "img": "ex5_ctx4"}, {"date": "2024-10-26", "scene_id": "S2A_MSIL2A_20241026T105131_R051_T31UFU_20241026T150453", "days_from_target": -62.0, "clear_fraction": 1.0, "img": "ex5_ctx5"}], "n_context_total": 76, "valid_fraction": 0.99755859375, "metrics": {"linear": {"mae": 0.023197447881102562, "rmse": 0.03038507209632346, "psnr": 22.387994403382393, "mae_B02": 0.03777610510587692, "mae_B03": 0.022124698385596275, "mae_B04": 0.012433896772563457, "mae_B08": 0.020455095916986465, "ssim": 0.7785477432760713}, "regression": {"mae": 0.020257607102394104, "rmse": 0.027381311316297438, "psnr": 23.292114965358838, "mae_B02": 0.03325489163398743, "mae_B03": 0.01828264631330967, "mae_B04": 0.010380188934504986, "mae_B08": 0.01911270059645176, "ssim": 0.8022972700687456}, "diffusion_mean": {"mae": 0.019852617755532265, "rmse": 0.026898676619268758, "psnr": 23.446581550739317, "mae_B02": 0.03252386674284935, "mae_B03": 0.016964692622423172, "mae_B04": 0.010277645662426949, "mae_B08": 0.01964426599442959, "ssim": 0.8013812763503985}, "diffusion_sample": {"mae": 0.021329497918486595, "rmse": 0.028422041401263264, "psnr": 22.968094471926225, "mae_B02": 0.03241417929530144, "mae_B03": 0.016922079026699066, "mae_B04": 0.012490169145166874, "mae_B08": 0.023491570726037025, "ssim": 0.7469871107138386}}, "ensemble_spread_mean": 0.00966709479689598, "timing_seconds": {"diffusion_ensemble": 0.9406888484954834, "ensemble_members": 6, "diffusion_single_sample": 0.22823786735534668, "regression_only": 0.0073931217193603516, "ddim_steps": 25, "device": "mps"}}]}, "verdict": {"linear_mae": 0.015589890661460168, "best_method": "regression", "best": {"mae_reduction": -0.0019556575399689666, "ci95": [-0.0032308684742592985, -0.0006303907432183699], "relative_reduction": -0.12544395483180362, "win_rate": 0.41001451378809867, "improved_by_registered_rule": false}, "diffusion_mean": {"mae_reduction": -0.002028617863773121, "ci95": [-0.0032901326521655996, -0.0007018261788257303], "relative_reduction": -0.1301239314518142, "win_rate": 0.37844702467343977, "improved_by_registered_rule": false}, "diffusion_improved": false, "any_improved": false}, "labels": {"linear": "Linear interpolation", "persistence": "Persistence (nearest date)", "regression": "Regression base (deterministic)", "diffusion_single": "Diffusion, single sample", "diffusion_mean": "Diffusion, ensemble mean"}, "protocol_sha256": "7e44f00343cbc4b8f16251bcc7e4d2490061536ac4052cc70fd80fa21c48d85e"};
+const D = window.DATA, S = D.summary, X = D.examples, L = D.labels;
+const $ = (id) => document.getElementById(id);
+const f = (v, n = 4) => (v === null || v === undefined || Number.isNaN(v)) ? "—" : Number(v).toFixed(n);
+const pct = (v) => (v * 100).toFixed(1) + "%";
+let state = {ex: 0, color: "rgb", view: "img"};
+try { const s = JSON.parse(localStorage.getItem("stdiff_state") || "{}"); state = Object.assign(state, s, {ex: 0}); } catch (e) {}
+
+/* ---------- verdict ---------- */
+(function () {
+  const v = D.verdict, el = $("verdict");
+  const lin = S.methods.linear.mae;
+  let cls = "", head = "", body = "";
+  const dm = S.paired_vs_linear.diffusion_mean, rg = S.paired_vs_linear.regression;
+  const line = (name, p) => `${name}: MAE ${f(S.methods[name === "Diffusion ensemble mean" ? "diffusion_mean" : "regression"].mae, 5)} vs linear ${f(lin, 5)} — reduction ${f(p.mae_reduction, 5)} (${pct(p.relative_reduction)}), 95% CI [${f(p.ci95[0], 5)}, ${f(p.ci95[1], 5)}], better on ${pct(p.win_rate)} of samples`;
+  if (v.any_improved) { cls = "good"; head = "The new model beats linear temporal interpolation on the held-out test areas."; }
+  else { cls = "bad"; head = "The new model does NOT beat linear temporal interpolation under the registered decision rule."; }
+  body = "<ul style='margin:6px 0 0 18px;padding:0'>" + (dm ? `<li>${line("Diffusion ensemble mean", dm)}</li>` : "") + (rg ? `<li>${line("Regression base", rg)}</li>` : "") + "</ul>";
+  el.classList.add(cls);
+  el.innerHTML = `<b class="big">${head}</b><p class="meta" style="margin-top:6px">MAE in surface reflectance units; ${S.n_samples.toLocaleString()} test samples in ${S.n_clusters} (area, date) clusters; CI by cluster bootstrap. The diffusion model's <i>single</i> samples are noisier than the linear baseline by design (they draw from a distribution); see the table.</p>` + body +
+    `<p class="meta" style="margin-top:8px">Evaluation protocol registered before test inference — sha256 <code>${(D.protocol_sha256 || "").slice(0, 16)}…</code></p>`;
+})();
+
+/* ---------- examples ---------- */
+const ex = X.examples;
+function renderTabs() {
+  $("tabs").innerHTML = ex.map((e, i) => `<button class="tab" role="tab" aria-selected="${i === state.ex}" data-i="${i}">Example ${i + 1}${e.why_selected.startsWith("challenging") ? " · challenging" : ""}</button>`).join("");
+  $("tabs").querySelectorAll("button").forEach(b => b.onclick = () => { state.ex = +b.dataset.i; renderTabs(); renderEx(); });
+}
+function metricLine(m) { return `MAE ${f(m.mae, 4)} · PSNR ${f(m.psnr, 1)} dB · SSIM ${f(m.ssim, 3)}`; }
+function renderEx() {
+  const e = ex[state.ex], sfx = state.color === "rgb" ? "rgb" : "fcc", base = "data/img/" + e.id;
+  const mt = e.metrics, T = e.timing_seconds;
+  const ctx = e.context.map((c, i) => `<figure><img loading="lazy" src="${base}_ctx${i}_${sfx}.png" alt="Context observation ${c.date}"><figcaption><b>${c.date}</b><br>${c.days_from_target > 0 ? "+" : ""}${c.days_from_target} d · ${pct(c.clear_fraction)} clear</figcaption></figure>`).join("");
+  let panels;
+  if (state.view === "img") {
+    panels = `<div class="panels">
+      <figure class="ref"><img src="${base}_reference_${sfx}.png" alt="Reference observation"><figcaption><b>Reference</b> ${e.target_date}<span class="tag">held out · not a model input</span></figcaption></figure>
+      <figure><img src="${base}_diffusion_mean_${sfx}.png" alt="Diffusion ensemble mean"><figcaption><b>Diffusion, ensemble mean</b><span class="tag model">model</span><br>${metricLine(mt.diffusion_mean)}</figcaption></figure>
+      <figure><img src="${base}_diffusion_sample_${sfx}.png" alt="One diffusion sample"><figcaption><b>Diffusion, one sample</b><span class="tag model">model</span><br>${metricLine(mt.diffusion_sample)}</figcaption></figure>
+      <figure><img src="${base}_regression_${sfx}.png" alt="Regression base prediction"><figcaption><b>Regression base</b><span class="tag model">model</span><br>${metricLine(mt.regression)}</figcaption></figure>
+      <figure><img src="${base}_linear_${sfx}.png" alt="Linear interpolation"><figcaption><b>Linear interpolation</b><span class="tag">baseline</span><br>${metricLine(mt.linear)}</figcaption></figure></div>`;
+  } else {
+    panels = `<div class="panels four">
+      <figure><img src="${base}_linear_err.png" alt="Linear interpolation error map"><figcaption><b>Linear interpolation error</b><br>MAE ${f(mt.linear.mae, 4)}</figcaption></figure>
+      <figure><img src="${base}_regression_err.png" alt="Regression error map"><figcaption><b>Regression base error</b><br>MAE ${f(mt.regression.mae, 4)}</figcaption></figure>
+      <figure><img src="${base}_diffusion_mean_err.png" alt="Diffusion ensemble mean error map"><figcaption><b>Diffusion mean error</b><br>MAE ${f(mt.diffusion_mean.mae, 4)}</figcaption></figure>
+      <figure><img src="${base}_uncertainty.png" alt="Ensemble spread map"><figcaption><b>Ensemble spread</b> (std, ${X.members} members)<br>mean ${f(e.ensemble_spread_mean, 4)}</figcaption></figure></div>
+      <p class="meta">Error maps: mean absolute error over the 4 bands (0–0.06 reflectance). Spread map: 0–0.03.</p>`;
+  }
+  $("example").innerHTML = `
+    <h3>${e.area_name.replace(/_/g, " ")} <span class="tag">${e.landscape}</span></h3>
+    <p class="meta">Query date <b>${e.target_date}</b> · patch row ${e.patch.row / 128}, col ${e.patch.col / 128} (128×128 px, 10 m) · <b>why shown:</b> ${e.why_selected} · sample <code>${e.sample_id}</code></p>
+    <div class="tog" role="group" aria-label="Display options">
+      <span>Bands:</span><button data-k="color" data-v="rgb" aria-pressed="${state.color === "rgb"}">True colour (B04·B03·B02)</button><button data-k="color" data-v="fcc" aria-pressed="${state.color === "fcc"}">False colour (B08·B04·B03)</button>
+      <span style="margin-left:10px">View:</span><button data-k="view" data-v="img" aria-pressed="${state.view === "img"}">Predictions</button><button data-k="view" data-v="err" aria-pressed="${state.view === "err"}">Errors &amp; uncertainty</button>
+    </div>
+    <h3 style="margin-top:10px">Inputs: observations from other dates <span class="tag">${e.context.length} nearest of ${e.n_context_total} usable dates</span></h3>
+    <div class="strip">${ctx}</div>
+    <h3 style="margin-top:14px">Result</h3>${panels}
+    <p class="meta" style="margin-top:10px">Metrics use the reference's valid pixels (${pct(e.valid_fraction)} of the patch), identical for every method. Checkpoint <code>${X.checkpoint.path.split("/").slice(-2).join("/")}</code> (step ${X.checkpoint.step}, sha256 <code>${X.checkpoint_sha256.slice(0, 12)}</code>)${X.base_checkpoint ? ` on regression base step ${X.base_checkpoint.step}` : ""} ·
+      measured inference on ${T.device}: ${f(T.diffusion_ensemble, 2)} s for ${T.ensemble_members} members × ${T.ddim_steps} DDIM steps, ${f(T.diffusion_single_sample, 2)} s for one sample${T.regression_only !== null ? `, ${f(T.regression_only, 3)} s regression only` : ""}.</p>
+    <p class="dl"><a href="data/dl/${e.id}.npz" download>Download arrays (.npz: context, reference, predictions, samples)</a>
+      <a href="${base}_diffusion_mean_${sfx}.png" download>Prediction PNG</a><a href="${base}_reference_${sfx}.png" download>Reference PNG</a></p>`;
+  $("example").querySelectorAll(".tog button").forEach(b => b.onclick = () => { state[b.dataset.k] = b.dataset.v; try { localStorage.setItem("stdiff_state", JSON.stringify(state)); } catch (e) {} renderEx(); });
+}
+
+/* ---------- results tables ---------- */
+(function () {
+  const order = ["linear", "persistence", "regression", "diffusion_single", "diffusion_mean"].filter(m => S.methods[m]);
+  const minMae = Math.min(...order.map(m => S.methods[m].mae));
+  const rows = order.map(m => {
+    const e = S.methods[m], p = S.paired_vs_linear[m];
+    return `<tr><td>${L[m]}</td><td class="${e.mae === minMae ? "best" : ""}">${f(e.mae, 5)}</td><td>${f(e.rmse, 5)}</td><td>${f(e.psnr, 2)}</td><td>${f(e.ssim, 4)}</td>` +
+      ["B02", "B03", "B04", "B08"].map(b => `<td>${f(e.mae_by_band[b], 4)}</td>`).join("") +
+      `<td>${p ? `${p.mae_reduction >= 0 ? "+" : "−"}${f(Math.abs(p.mae_reduction), 5)} [${f(p.ci95[0], 5)}, ${f(p.ci95[1], 5)}]` : "—"}</td><td>${p ? pct(p.win_rate) : "—"}</td></tr>`;
+  }).join("");
+  $("results").innerHTML = `<table><thead><tr><th>Method (identical samples &amp; valid pixels)</th><th>MAE</th><th>RMSE</th><th>PSNR dB</th><th>SSIM</th><th>MAE B02</th><th>B03</th><th>B04</th><th>B08</th><th>Linear MAE − method MAE [95% CI] (negative = worse than linear)</th><th>Better than linear</th></tr></thead><tbody>${rows}</tbody></table>
+  <p class="meta">Reflectance units; PSNR peak 0.4. ${S.n_samples.toLocaleString()} samples, ${S.n_clusters} (area, date) clusters. Positive difference ⇒ better than linear interpolation; negative ⇒ worse.</p>`;
+  const st = S.strata, bl = [];
+  for (const g of ["area", "gap_days", "season"]) {
+    for (const k of Object.keys(st[g])) {
+      const r = st[g][k]; const dm = r["diffusion_mean_reduction_ci95"] || r["regression_reduction_ci95"];
+      bl.push(`<tr><td>${g === "gap_days" ? "gap " + k + " d" : g === "season" ? k : k}</td><td>${r.n}</td><td>${f(r.linear, 4)}</td><td>${S.methods.regression ? f(r.regression, 4) : "—"}</td><td>${S.methods.diffusion_mean ? f(r.diffusion_mean, 4) : "—"}</td><td>${dm ? `${f(dm[0], 4)} [${f(dm[1], 4)}, ${f(dm[2], 4)}]` : "—"}</td></tr>`);
+    }
+  }
+  $("strata").innerHTML = `<h3>Results by study area, gap to nearest context, season</h3><p class="meta">Descriptive only. The registered decision uses the overall comparison; these strata were examined after the test results and must not be read as confirmed effects.</p><table><thead><tr><th>Stratum</th><th>n</th><th>Linear MAE</th><th>Regression</th><th>Diff. mean</th><th>Linear − model MAE [95% CI]</th></tr></thead><tbody>${bl.join("")}</tbody></table>`;
+  const c = S.calibration;
+  $("calib").innerHTML = `<h3>Probabilistic quality (diffusion ensemble, ${X.members} members)</h3>` + (c ? `<table><tbody>
+    <tr><td>CRPS (reflectance)</td><td>${f(c.crps_mean, 5)}</td></tr>
+    <tr><td>Nominal 90% Gaussian interval coverage</td><td>${pct(c.coverage_90_gaussian)}</td></tr>
+    <tr><td>Mean ensemble spread</td><td>${f(c.mean_spread, 5)}</td></tr>
+    <tr><td>MAE of ensemble mean</td><td>${f(c.mean_abs_error_ensemble_mean, 5)}</td></tr>
+    <tr><td>Spread / error</td><td>${f(c.spread_over_error, 2)}</td></tr></tbody></table>
+    <p class="meta">Coverage uses mean ± 1.645·std of only ${X.members} samples, so it is approximate. Ideal coverage ≈ 90%; a spread/error ratio near 1 indicates matched uncertainty (the ratio of a spread to an absolute error is only a rough guide).</p>` : "<p>No ensemble statistics.</p>");
+  $("trainmeta").textContent = "Validation curves use fixed validation samples from area 05 (192 for stage 1, 96 for stage 2; each run's own linear baseline is drawn dashed) and are used only for checkpoint selection; the test split was never read during training.";
+})();
+
+/* ---------- static text ---------- */
+$("methods").innerHTML = `<ul style="margin:0 0 0 18px;padding:0">
+<li><b>Adopted from DiffusionSat:</b> numeric metadata (dates, gaps) embedded per scalar and summed into the time embedding, with per-frame context metadata; a sequence-aware context encoder with zero-initialised injection (in the spirit of the 3D ControlNet); v-prediction, min-SNR weighting and DDIM sampling.</li>
+<li><b>Not adopted:</b> Stable-Diffusion initialisation, the VAE and text encoder, and the ControlNet itself. The public DiffusionSat checkpoints (30 GB single-image, 7 GB ControlNets) are RGB, sub-metre, 256 px latent models and none for the temporal task is listed; they cannot represent 4-band 10 m Sentinel-2 without an adaptation that would need far more than one 16 GB laptop. This is a small model trained from scratch (11.5 M parameters), <b>not a reproduction of DiffusionSat</b>.</li>
+<li><b>Added by us (hypotheses, evaluated above):</b> predicting a residual to the linear-interpolation baseline; a deterministic regression base whose residual is modelled by diffusion (the CorrDiff pattern); no raw longitude/latitude (only 5 training sites); hemisphere-shifted periodic season phase.</li></ul>`;
+$("limits").innerHTML = `<ul style="margin:0 0 0 18px;padding:0">
+<li>Test areas: two sites (Punjab, Flevoland) × 25 patches; patches within an area are correlated, so confidence intervals are over (area, date) clusters and still reflect only two geographic regions. Training uses five other regions; validation is one desert/urban site.</li>
+<li>Targets are SCL-screened (≥95% clean pixels after a cloud-edge buffer plus a blue-band haze screen). Residual cloud, haze or shadow in a “clean” reference counts as model error. The SCL mask is not ground truth.</li>
+<li>Most targets have a usable context date within 5 days, so linear interpolation is already a strong baseline; remaining error is partly irreducible (view-angle, atmosphere, sensor noise).</li>
+<li>A single diffusion sample is a draw from a distribution and is not expected to match the reference pixel-wise; the ensemble mean is the comparable point estimate. Sampled textures are not validated reconstructions.</li>
+<li>The haze threshold (0.03) was chosen during dataset extraction using a pilot of one test area (Punjab); disclosed in the registered protocol.</li>
+<li>Only 4 optical bands; no radar, no weather covariates.</li></ul>`;
+$("cmds").textContent = `# environment (model venv) and tests
+python3 -m venv .venv-model && .venv-model/bin/pip install torch numpy scipy matplotlib pyyaml pillow scikit-image pandas pytest
+.venv-model/bin/python -m pytest -q tests
+# data caches (read-only on the dataset)
+.venv-model/bin/python -m stdiff.precompute_baseline && .venv-model/bin/python -m stdiff.patch_cache
+# train: stage 1 regression, then stage 2 residual diffusion
+.venv-model/bin/python -m stdiff.train --name reg_v2_s1b --mode regression --steps 5000 --lr 3e-4 --workers 2
+.venv-model/bin/python -m stdiff.train --name <stage2-run> --mode diffusion --base-ckpt runs/reg_v2_s1b/best.pt ...
+# evaluate (registered protocol) and build this site
+.venv-model/bin/python -m stdiff.evaluate --split test --diffusion <best.pt> --members 6 --steps 25 --out runs/eval/test_final
+.venv-model/bin/python -m stdiff.analyze --eval-dir runs/eval/test_final
+.venv-model/bin/python -m stdiff.make_examples --diffusion <best.pt> --out website/data
+.venv-model/bin/python website/build_site.py --eval-dir runs/eval/test_final
+python3 -m http.server -d website 8000   # then open http://localhost:8000`;
+$('selrule').innerHTML = '<b>Selection rule:</b> ' + X.selection_rule.replace(/\s+/g, ' ');
+renderTabs(); renderEx();
+</script>
+</body>
+</html>

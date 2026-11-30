@@ -1,0 +1,77 @@
+# SpatioTempDiff - Sentinel-2 L2A extraction configuration (Microsoft Planetary Computer).
+# Edit this file, not the code. Bounding boxes are [west, south, east, north] in lon/lat (EPSG:4326).
+# Every AOI is ~6.4 km x 6.4 km (640 x 640 px at 10 m); the pipeline snaps it to the native
+# Sentinel-2 10 m pixel grid of the chosen MGRS tile, so no resampling of optical data happens.
+
+stac_url: https://planetarycomputer.microsoft.com/api/stac/v1
+collection: sentinel-2-l2a
+
+optical_bands: [B02, B03, B04, B08]   # blue, green, red, NIR (10 m native)
+quality_band: SCL                     # 20 m native, nearest-neighbour to 10 m
+resolution_m: 10
+datetime: "2023-01-01/2024-12-31"     # processing baselines >= 04.00 only (BOA offset -1000)
+min_processing_baseline: "04.00"
+max_scene_cloud_cover: 90             # initial STAC filter only; tile-wide value is NOT a local cloud estimate
+max_scenes_per_area: 400              # abort (never silently truncate) if exceeded
+
+# Patch grid (no overlap -> no adjacent-patch leakage). AOI size is cropped to a multiple of this.
+patch_size: 128
+patch_stride: 128
+
+# Quality / target policy (SCL-derived; SCL is a quality indicator, not cloud ground truth)
+mask_policy:
+  clear_classes: [4, 5, 6]            # vegetation, not-vegetated, water
+  cloud_classes: [8, 9, 10]           # medium/high probability cloud, thin cirrus
+  shadow_classes: [3]
+  snow_ice_classes: [11]
+  uncertain_classes: [2, 7]           # dark area pixels, unclassified (never treated as clear)
+  invalid_classes: [0, 1]             # no data, saturated/defective
+  dilation_px: 4                      # clear_eroded = clear AND not within 4 px (40 m) of cloud/shadow/invalid
+target_min_clear_fraction: 0.95       # patch fraction of clear_eroded pixels for a date to be a clean target
+max_target_haze_excess_b02: 0.03    # SCL misses fog/haze: targets need patch-median B02 excess over the AOI's clear-sky median <= this (reflectance)
+context_min_valid_fraction: 0.20      # patch fraction of clear pixels for a date to be useful context
+min_context_dates: 4
+
+split:
+  seed: 20241018
+  fractions: {train: 5, validation: 1, test: 2}   # number of AOIs per split (geographic split)
+  min_split_separation_km: 50
+
+download:
+  workers: 4
+  retries: 4
+  backoff_seconds: 5
+
+areas:
+  - id: study_area_01
+    name: punjab_agri_in
+    landscape: agriculture (irrigated wheat/rice, subtropical)
+    bbox: [75.8263, 30.8709, 75.8937, 30.9291]
+  - id: study_area_02
+    name: flevoland_agri_nl
+    landscape: agriculture (polder farmland, frequently cloudy)
+    bbox: [5.5314, 52.3202, 5.6286, 52.3798]
+  - id: study_area_03
+    name: balaton_lake_hu
+    landscape: water + shoreline vegetation + town
+    bbox: [17.2569, 46.7204, 17.3431, 46.7796]
+  - id: study_area_04
+    name: berlin_urban_de
+    landscape: built-up (dense city, parks, river)
+    bbox: [13.3518, 52.4706, 13.4481, 52.5294]
+  - id: study_area_05
+    name: phoenix_arid_urban_us
+    landscape: built-up + arid desert, mostly clear sky
+    bbox: [-112.1048, 33.4208, -112.0352, 33.4792]
+  - id: study_area_06
+    name: landes_forest_fr
+    landscape: managed pine forest / vegetation
+    bbox: [-0.9910, 44.1705, -0.9090, 44.2295]
+  - id: study_area_07
+    name: nile_delta_eg
+    landscape: irrigated agriculture + canals + villages, arid climate
+    bbox: [30.9660, 30.7706, 31.0340, 30.8294]
+  - id: study_area_08
+    name: pampas_agri_ar
+    landscape: rain-fed agriculture, southern hemisphere (UTM south)
+    bbox: [-60.6354, -33.9295, -60.5646, -33.8705]

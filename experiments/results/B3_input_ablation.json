@@ -1,0 +1,78 @@
+{
+ "validation": {
+  "study_area_05": {
+   "linear": 0.021082526072859764,
+   "full": 0.01693444885313511,
+   "shuf_tgt_date(year+phase)": 0.020354028791189194,
+   "const_tgt_date": 0.020544754341244698,
+   "shuf_ctx_dt": 0.018365828320384026,
+   "shuf_ctx_phase": 0.018413705751299858,
+   "zero_ctx_frames": 0.039508432149887085,
+   "ctx_reversed_order": 0.01693444885313511,
+   "shuf_ctx_clear": 0.01722213253378868,
+   "no_kind1h": 0.0169286597520113
+  }
+ },
+ "train": {
+  "study_area_03": {
+   "linear": 0.01902005262672901,
+   "full": 0.01042201742529869,
+   "shuf_tgt_date(year+phase)": 0.018166420981287956,
+   "const_tgt_date": 0.01618415117263794,
+   "shuf_ctx_dt": 0.010412188246846199,
+   "shuf_ctx_phase": 0.01059951726347208,
+   "zero_ctx_frames": 0.024901257827878,
+   "ctx_reversed_order": 0.010422018356621265,
+   "shuf_ctx_clear": 0.010422702878713608,
+   "no_kind1h": 0.01050033513456583
+  },
+  "study_area_04": {
+   "linear": 0.01950807310640812,
+   "full": 0.014837604947388172,
+   "shuf_tgt_date(year+phase)": 0.01798582822084427,
+   "const_tgt_date": 0.017602136358618736,
+   "shuf_ctx_dt": 0.015215189196169376,
+   "shuf_ctx_phase": 0.015613499097526073,
+   "zero_ctx_frames": 0.024140192195773125,
+   "ctx_reversed_order": 0.014837604947388172,
+   "shuf_ctx_clear": 0.014993255957961082,
+   "no_kind1h": 0.014799696393311024
+  },
+  "study_area_06": {
+   "linear": 0.015476799570024014,
+   "full": 0.009160262532532215,
+   "shuf_tgt_date(year+phase)": 0.012700209394097328,
+   "const_tgt_date": 0.013463879004120827,
+   "shuf_ctx_dt": 0.00932688731700182,
+   "shuf_ctx_phase": 0.009618551470339298,
+   "zero_ctx_frames": 0.024891769513487816,
+   "ctx_reversed_order": 0.00916026160120964,
+   "shuf_ctx_clear": 0.009321603924036026,
+   "no_kind1h": 0.009161140769720078
+  },
+  "study_area_07": {
+   "linear": 0.02324693091213703,
+   "full": 0.01439230889081955,
+   "shuf_tgt_date(year+phase)": 0.017880750820040703,
+   "const_tgt_date": 0.0190472062677145,
+   "shuf_ctx_dt": 0.015502501279115677,
+   "shuf_ctx_phase": 0.015236894600093365,
+   "zero_ctx_frames": 0.02855769731104374,
+   "ctx_reversed_order": 0.01439230889081955,
+   "shuf_ctx_clear": 0.014554796740412712,
+   "no_kind1h": 0.014389143325388432
+  },
+  "study_area_08": {
+   "linear": 0.012537579983472824,
+   "full": 0.010031303390860558,
+   "shuf_tgt_date(year+phase)": 0.01398178469389677,
+   "const_tgt_date": 0.013164910487830639,
+   "shuf_ctx_dt": 0.010079224593937397,
+   "shuf_ctx_phase": 0.0107105802744627,
+   "zero_ctx_frames": 0.018649928271770477,
+   "ctx_reversed_order": 0.010031303390860558,
+   "shuf_ctx_clear": 0.010070085525512695,
+   "no_kind1h": 0.010041672736406326
+  }
+ }
+}

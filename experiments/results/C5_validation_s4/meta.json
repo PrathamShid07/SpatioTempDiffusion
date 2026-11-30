@@ -1,0 +1,15 @@
+{
+  "split": "validation",
+  "root": "/Users/ps07/Desktop/GenAi/data/planetary_computer",
+  "stride": 4,
+  "n": 1238,
+  "params": {
+    "n_loo": 8,
+    "tau": 0.05,
+    "sub": 2,
+    "min_px": 500
+  },
+  "nwin": 24,
+  "wall_seconds": 135.94977927207947,
+  "method": "loo_gate"
+}

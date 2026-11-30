@@ -1,0 +1,15 @@
+{
+  "split": "test",
+  "root": "data/planetary_computer_confirm",
+  "stride": 1,
+  "n": 10682,
+  "params": {
+    "n_loo": 8,
+    "tau": 0.05,
+    "sub": 2,
+    "min_px": 500
+  },
+  "nwin": 24,
+  "wall_seconds": 967.0003018379211,
+  "method": "loo_gate"
+}

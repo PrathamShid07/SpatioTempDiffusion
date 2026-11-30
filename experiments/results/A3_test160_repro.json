@@ -1,0 +1,46 @@
+{
+  "n": 160,
+  "nan_in_any_pred": false,
+  "pred_range": [
+    0.0,
+    0.4000000059604645
+  ],
+  "frac_pred_at_clip_0_or_0.4": 0.0004951000213623047,
+  "linear": {
+    "mae_recomputed": 0.014086833223700523,
+    "mae_csv_same_samples": 0.014086832135217265,
+    "max_abs_per_sample_mae_diff_vs_csv": 0.0,
+    "rmse_pooled": 0.019336989149451256,
+    "rmse_csv": 0.019336988155247356,
+    "mae_pixel_pooled": 0.014085948928899741
+  },
+  "regression": {
+    "mae_recomputed": 0.016050070524215698,
+    "mae_csv_same_samples": 0.016050069729681128,
+    "max_abs_per_sample_mae_diff_vs_csv": 0.0,
+    "rmse_pooled": 0.020926428958773613,
+    "rmse_csv": 0.020926428972218646,
+    "mae_pixel_pooled": 0.016049961506797595
+  },
+  "diffusion_single": {
+    "mae_recomputed": 0.018816029652953148,
+    "mae_csv_same_samples": 0.018816030269954355,
+    "max_abs_per_sample_mae_diff_vs_csv": 0.0,
+    "rmse_pooled": 0.02433675341308117,
+    "rmse_csv": 0.02433675272459898,
+    "mae_pixel_pooled": 0.018816387531895934
+  },
+  "diffusion_mean": {
+    "mae_recomputed": 0.016476236283779144,
+    "mae_csv_same_samples": 0.01647623715980444,
+    "max_abs_per_sample_mae_diff_vs_csv": 0.0,
+    "rmse_pooled": 0.021467864513397217,
+    "rmse_csv": 0.021467863967462742,
+    "mae_pixel_pooled": 0.016476406802118454
+  },
+  "ensemble_mean_equals_mean_of_members": true,
+  "mean_abs_diff_member0_vs_ens_mean": 0.008600817993283272,
+  "mean_abs_diff_members_vs_regression": 0.009436426684260368,
+  "mean_abs_regression_minus_linear_valid": 0.012246357277035713,
+  "mean_abs_diffmean_minus_linear_valid": 0.013150885701179504
+}

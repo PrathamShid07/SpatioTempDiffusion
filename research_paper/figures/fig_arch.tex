@@ -1,0 +1,30 @@
+\begin{tikzpicture}[
+  box/.style={draw, rounded corners=1.5pt, align=center, font=\scriptsize, inner sep=2.5pt, text width=3.0cm, minimum height=1.05cm, fill=blue!4},
+  ctxbox/.style={draw, rounded corners=1.5pt, align=center, font=\scriptsize, inner sep=2.5pt, text width=3.0cm, minimum height=1.05cm, fill=green!7},
+  embox/.style={draw, rounded corners=1.5pt, align=center, font=\scriptsize, inner sep=2.5pt, text width=3.0cm, minimum height=1.05cm, fill=orange!10},
+  arr/.style={-{Stealth[length=3.5pt]}, thick},
+  darr/.style={-{Stealth[length=3.5pt]}, dashed}]
+% context branch
+\node[ctxbox] (ctx) at (0,4.4) {$K{=}6$ context frames\\ (4 bands + validity mask)};
+\node[ctxbox] (enc) at (3.6,4.4) {Shared frame encoder\\ $64^2{\cdot}32,\ 32^2{\cdot}64,\ 16^2{\cdot}128$};
+\node[ctxbox] (mix) at (7.2,4.4) {Per-pixel attention pooling over frames (masked)\\ $\mathbf P_0,\mathbf P_1,\mathbf P_2$};
+\node[embox] (fm) at (3.6,6.1) {per-frame metadata: $\Delta t,\ |\Delta t|$, clear fraction, season phase};
+\node[embox] (emb) at (14.4,4.4) {embedding $\mathbf e=$ MLP(sin $\tau$) + MetaEmbed(target year, target season phase)};
+% main U-Net, downward path
+\node[box] (inp) at (0,2.0) {$[x_\tau,\ \bar x,\ \text{kind}]$, 12 ch, $128^2$\\ $2{\times}2$ patchify $\to 64^2{\cdot}64$};
+\node[box] (l0) at (3.6,2.0) {Level 0: ResBlock, $+\mathrm{inj}(\mathbf P_0)$, ResBlock\\ $64^2{\cdot}64$};
+\node[box] (l1) at (7.2,2.0) {Level 1: ResBlock, $+\mathrm{inj}(\mathbf P_1)$, ResBlock\\ $32^2{\cdot}128$};
+\node[box] (l2) at (10.8,2.0) {Level 2: ResBlock, $+\mathrm{inj}(\mathbf P_2)$, ResBlock\\ $16^2{\cdot}256$};
+\node[box] (mid) at (14.4,2.0) {Bottleneck\\ ResBlock, self-attention, ResBlock};
+% decoder row
+\node[box] (dec) at (14.4,-0.4) {Decoder: concat skips of levels 0--2, 2 ResBlocks per level, upsample};
+\node[box] (out) at (10.8,-0.4) {GN, SiLU, zero-init $3{\times}3$ conv, PixelShuffle $\to\hat r$ ($4{\times}128^2$)};
+\node[box] (pred) at (7.2,-0.4) {$\hat x=\mathrm{clip}(\bar x+s\,\hat r)$\\ (regression: 1 pass; diffusion: DDIM loop, 6 members)};
+\foreach \s/\t in {ctx/enc,enc/mix,inp/l0,l0/l1,l1/l2,l2/mid,mid/dec,dec/out,out/pred} \draw[arr] (\s) -- (\t);
+\draw[arr] (fm) -- (enc);
+\draw[arr] (mix.south) -- (l1.north);
+\draw[arr] (mix.south) -- ++(0,-0.7) -| (l0.north);
+\draw[arr] (mix.south) -- ++(0,-0.7) -| (l2.north);
+\node[font=\scriptsize, fill=white, inner sep=1pt] at (9.0,3.05) {zero-init $1{\times}1$ conv};
+\draw[darr] (emb.south) -- ++(0,-0.75) -| node[pos=0.25, above, font=\scriptsize, fill=white, inner sep=1pt] {added to every ResBlock (all levels, decoder)} (l2.north east);
+\end{tikzpicture}

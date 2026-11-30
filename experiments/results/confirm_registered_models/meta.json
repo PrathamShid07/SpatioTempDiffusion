@@ -1,0 +1,15 @@
+{
+  "root": "/Users/ps07/Desktop/GenAi/data/planetary_computer_confirm",
+  "split": "test",
+  "n": 10682,
+  "sample_stride": 1,
+  "diffusion_stride": 9,
+  "members": 6,
+  "steps": 25,
+  "seed": 2024,
+  "wall_seconds": 3808.812216281891,
+  "checkpoints": {
+    "regression": "runs/reg_v2_s1b/best.pt",
+    "diffusion": "runs/dif_v2_s2/best.pt"
+  }
+}

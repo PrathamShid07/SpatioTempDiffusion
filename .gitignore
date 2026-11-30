@@ -1,0 +1,190 @@
+# ==============================================================================
+# .gitignore for Spatio-Temporal Diffusion / Earth Observation Project (GenAi)
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Massive Datasets & Geospatial Imagery (~27 GB)
+# ------------------------------------------------------------------------------
+# Raw satellite data, downloaded scenes, planetary computer caches, tile patches
+/data/
+*.tif
+*.tiff
+*.geotiff
+*.nc
+*.nc4
+*.hdf
+*.hdf5
+*.grib
+*.grib2
+
+# Large binary NumPy arrays (often hundreds of MBs / GBs)
+*.npy
+*.npz
+
+# (Optional exception: uncomment below if you want the lightweight website demo arrays included)
+# !website/data/dl/*.npz
+
+# ------------------------------------------------------------------------------
+# 2. Model Training Runs, Checkpoints & Weights (~6.6 GB)
+# ------------------------------------------------------------------------------
+# Training run directories, evaluations, and checkpoints
+/runs/
+checkpoints/
+checkpoint-*/
+
+# Deep learning model weights & serialized artifacts
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.safetensors
+*.onnx
+*.engine
+*.joblib
+*.pkl
+*.pickle
+
+# Experiment tracking & telemetry
+wandb/
+mlruns/
+lightning_logs/
+
+# ------------------------------------------------------------------------------
+# 3. Experiment Caches & Execution Logs (~5 GB)
+# ------------------------------------------------------------------------------
+/experiments/cache/
+/experiments/logs/
+
+# ------------------------------------------------------------------------------
+# 4. External Cloned Repositories (~125 MB)
+# ------------------------------------------------------------------------------
+# Cloned third-party repositories with nested .git histories (e.g., DiffusionSat)
+/external/
+
+# ------------------------------------------------------------------------------
+# 5. Python Virtual Environments (~1.5 GB)
+# ------------------------------------------------------------------------------
+.venv/
+.venv*/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# ------------------------------------------------------------------------------
+# 6. Python Bytecode, Caches & Testing Artifacts
+# ------------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Unit tests, coverage & linters
+.pytest_cache/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# ------------------------------------------------------------------------------
+# 7. Execution Logs & Process Dumps
+# ------------------------------------------------------------------------------
+/logs/
+*.log
+*.out
+nohup.out
+
+# ------------------------------------------------------------------------------
+# 8. Personal & Loose Root Documents
+# ------------------------------------------------------------------------------
+# Loose PDF documents in root (e.g. personal booking confirmations, paper downloads)
+# Note: compiled paper & report PDFs in research_paper/ and report/ are preserved.
+/*.pdf
+*booking*
+*ticket*
+*invoice*
+*receipt*
+
+# ------------------------------------------------------------------------------
+# 9. LaTeX Compilation Auxiliary Files
+# ------------------------------------------------------------------------------
+*.aux
+*.bbl
+*.blg
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.toc
+*.nav
+*.snm
+*.vrb
+*.bcf
+*.run.xml
+*.lof
+*.lot
+
+# ------------------------------------------------------------------------------
+# 10. Secrets, Credentials & Environment Configurations
+# ------------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+credentials.json
+client_secret*.json
+*.pem
+*.key
+*.cert
+*.token
+id_rsa*
+
+# ------------------------------------------------------------------------------
+# 11. OS & Editor Artifacts
+# ------------------------------------------------------------------------------
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# IDEs & Text Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.directory
+*.sublime-workspace
+*.sublime-project
